@@ -5,13 +5,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from zonda.api.auth import Staff
 from zonda.api.deps import get_planner
 from zonda.api.schemas import PlanOut, PlanPreviewIn, PlanRequest
 from zonda.application.planning import PlanRoutes
 from zonda.infrastructure.db.repositories import load_problem
 from zonda.infrastructure.db.session import get_session
 
-router = APIRouter(prefix="/plans", tags=["planificación"])
+router = APIRouter(prefix="/plans", tags=["planificación"], dependencies=[Staff])
 
 Planner = Annotated[PlanRoutes, Depends(get_planner)]
 

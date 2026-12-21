@@ -23,6 +23,7 @@ tests/             Tests (los marcados `integration` necesitan PostGIS)
 ```bash
 uv sync
 uv run alembic upgrade head          # con la base levantada (docker compose up db)
+uv run zonda create-admin --email vos@empresa.com --name "Tu Nombre"   # primer usuario
 uv run uvicorn zonda.main:app --reload
 uv run pytest                        # tests unitarios
 uv run ruff check . && uv run mypy src
@@ -41,3 +42,6 @@ Variables con prefijo `ZONDA_` (ver `.env.example` en la raíz):
 | `ZONDA_OSRM_URL` | URL de OSRM | `http://localhost:5000` |
 | `ZONDA_OPTIMIZER` | `greedy`, `vroom` | `greedy` |
 | `ZONDA_VROOM_URL` | URL de vroom-express | `http://localhost:3000` |
+| `ZONDA_ENVIRONMENT` | `development`, `test`, `production` | `development` |
+| `ZONDA_JWT_SECRET` | Clave para firmar los tokens (32+ caracteres en producción) | clave de desarrollo |
+| `ZONDA_ACCESS_TOKEN_MINUTES` | Duración de la sesión | `60` |

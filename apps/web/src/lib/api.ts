@@ -64,7 +64,37 @@ export interface Plan {
   unassigned: string[]
 }
 
+export type Role = 'admin' | 'dispatcher' | 'driver'
+
+export interface User {
+  id: string
+  email: string
+  full_name: string
+  role: Role
+  is_active: boolean
+}
+
+export interface TokenResponse {
+  access_token: string
+  token_type: string
+  expires_in: number
+  user: User
+}
+
 const API_URL = import.meta.env.VITE_API_URL ?? ''
+
+let accessToken: string | null = null
+let onUnauthorized: (() => void) | null = null
+
+/** Token que se manda en cada pedido. Lo maneja el contexto de autenticación. */
+export function setAccessToken(token: string | null): void {
+  accessToken = token
+}
+
+/** Se llama cuando la API responde 401: la sesión venció o el usuario fue desactivado. */
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler
+}
 
 export class ApiError extends Error {
   readonly status: number
@@ -75,12 +105,11 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+  const response = await fetch(`${API_URL}${path}`, { ...init, headers })
+  if (response.status === 401 && accessToken) onUnauthorized?.()
   if (!response.ok) {
     let detail = response.statusText
     try {
@@ -94,6 +123,26 @@ async function request<T>(path: string, body: unknown): Promise<T> {
   return (await response.json()) as T
 }
 
+function postJson<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+export function login(email: string, password: string): Promise<TokenResponse> {
+  // La API sigue el estándar OAuth2: formulario con "username" y "password".
+  return request<TokenResponse>('/api/auth/login', {
+    method: 'POST',
+    body: new URLSearchParams({ username: email, password }),
+  })
+}
+
+export function fetchMe(): Promise<User> {
+  return request<User>('/api/auth/me')
+}
+
 export function previewPlan(body: PlanPreviewRequest): Promise<Plan> {
-  return request<Plan>('/api/plans/preview', body)
+  return postJson<Plan>('/api/plans/preview', body)
 }

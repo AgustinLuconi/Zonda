@@ -3,7 +3,10 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEV_JWT_SECRET = "solo-para-desarrollo-cambiar-en-produccion"
 
 
 class Settings(BaseSettings):
@@ -20,6 +23,22 @@ class Settings(BaseSettings):
     vroom_url: str = "http://localhost:3000"
 
     cors_origins: list[str] = ["http://localhost:5173"]
+
+    environment: Literal["development", "test", "production"] = "development"
+
+    # Autenticación con JWT. En producción la clave es obligatoria y tiene que ser larga.
+    jwt_secret: SecretStr = SecretStr(DEV_JWT_SECRET)
+    jwt_algorithm: Literal["HS256"] = "HS256"
+    access_token_minutes: int = 60
+
+    @model_validator(mode="after")
+    def _check_production_secret(self) -> Settings:
+        secret = self.jwt_secret.get_secret_value()
+        if self.environment == "production" and (secret == DEV_JWT_SECRET or len(secret) < 32):
+            raise ValueError(
+                "En producción ZONDA_JWT_SECRET tiene que tener al menos 32 caracteres"
+            )
+        return self
 
 
 @lru_cache

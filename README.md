@@ -38,6 +38,7 @@ sin tocar el resto.
 ```bash
 cp .env.example .env
 docker compose up -d db api      # PostGIS + API en http://localhost:8000/docs
+docker compose exec api zonda create-admin --email vos@empresa.com --name "Tu Nombre"
 cd apps/web && npm install && npm run dev   # panel en http://localhost:5173
 ```
 
@@ -51,16 +52,30 @@ Con la demo de 24 envíos, VROOM recorre unos 81 km contra 114 km del optimizado
 | Método | Ruta | Qué hace |
 | --- | --- | --- |
 | GET | `/health` | Estado y motores en uso |
+| POST | `/api/auth/login` | Login con email y contraseña, devuelve un token |
+| GET | `/api/auth/me` | Usuario de la sesión |
+| GET, POST, PATCH | `/api/users` | Usuarios y roles (solo administradores) |
 | GET, POST | `/api/depots` | Depósitos |
 | GET, POST | `/api/vehicles` | Vehículos (capacidad, jornada, habilidades) |
 | GET, POST | `/api/shipments` | Envíos (ubicación, peso, ventana horaria) |
 | POST | `/api/plans/preview` | Planifica con datos enviados en el pedido, sin guardar |
 | POST | `/api/plans` | Planifica con los vehículos y envíos pendientes guardados |
 
+## Roles
+
+| Rol | Puede |
+| --- | --- |
+| Administrador | Todo: usuarios, depósitos, vehículos, envíos y planificación |
+| Despachante | Ver la flota, cargar envíos y planificar rutas |
+| Chofer | Por ahora solo ingresar; su vista con las paradas del día es el próximo paso |
+
+El login usa JWT con contraseñas guardadas con Argon2. El rol se lee de la base en cada pedido,
+así que si un administrador desactiva a alguien o le cambia el rol, vale al instante.
+
 ## Hoja de ruta
 
 - [x] Base: modelos, migraciones, planificación con VROOM/OSRM, mapa con demo, CI
-- [ ] Login con roles (administrador, despachante, chofer) con JWT
+- [x] Login con roles (administrador, despachante, chofer) con JWT
 - [ ] Carga de envíos por CSV y geocodificación con ajuste en el mapa
 - [ ] Guardar planes, rutas y paradas; ajuste manual y recálculo
 - [ ] Optimización en segundo plano (Redis + cola de trabajos) y avisos por WebSocket

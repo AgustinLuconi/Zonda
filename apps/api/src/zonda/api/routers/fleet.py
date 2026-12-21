@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from zonda.api.auth import AdminOnly, Staff
 from zonda.api.schemas import (
     DepotIn,
     DepotOut,
@@ -22,7 +23,8 @@ from zonda.infrastructure.db.geo import from_point, to_point
 from zonda.infrastructure.db.models import DepotRow, VehicleRow
 from zonda.infrastructure.db.session import get_session
 
-router = APIRouter(tags=["flota"])
+# Leer la flota: administradores y despachantes. Modificarla: solo administradores.
+router = APIRouter(tags=["flota"], dependencies=[Staff])
 DB = Annotated[Session, Depends(get_session)]
 
 
@@ -62,7 +64,12 @@ def list_depots(session: DB) -> list[DepotOut]:
     return [_depot_out(r) for r in session.scalars(select(DepotRow).order_by(DepotRow.name))]
 
 
-@router.post("/depots", response_model=DepotOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/depots",
+    response_model=DepotOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[AdminOnly],
+)
 def create_depot(body: DepotIn, session: DB) -> DepotOut:
     row = DepotRow(
         name=body.name, address=body.address, location=to_point(body.location.to_domain())
@@ -78,7 +85,9 @@ def get_depot(depot_id: uuid.UUID, session: DB) -> DepotOut:
     return _depot_out(_get_or_404(session, DepotRow, depot_id, "Depósito"))
 
 
-@router.delete("/depots/{depot_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/depots/{depot_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[AdminOnly]
+)
 def delete_depot(depot_id: uuid.UUID, session: DB) -> None:
     row = _get_or_404(session, DepotRow, depot_id, "Depósito")
     session.delete(row)
@@ -99,7 +108,12 @@ def list_vehicles(session: DB) -> list[VehicleOut]:
     return [_vehicle_out(r) for r in session.scalars(select(VehicleRow).order_by(VehicleRow.name))]
 
 
-@router.post("/vehicles", response_model=VehicleOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/vehicles",
+    response_model=VehicleOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[AdminOnly],
+)
 def create_vehicle(body: VehicleIn, session: DB) -> VehicleOut:
     _get_or_404(session, DepotRow, body.depot_id, "Depósito")
     shift = body.shift.to_domain()
@@ -129,7 +143,9 @@ def get_vehicle(vehicle_id: uuid.UUID, session: DB) -> VehicleOut:
     return _vehicle_out(_get_or_404(session, VehicleRow, vehicle_id, "Vehículo"))
 
 
-@router.delete("/vehicles/{vehicle_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/vehicles/{vehicle_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[AdminOnly]
+)
 def delete_vehicle(vehicle_id: uuid.UUID, session: DB) -> None:
     session.delete(_get_or_404(session, VehicleRow, vehicle_id, "Vehículo"))
     session.commit()
