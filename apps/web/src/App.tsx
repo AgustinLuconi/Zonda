@@ -1,10 +1,11 @@
 import { useMutation } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useAuth } from './auth/AuthContext'
 import { canPlan } from './auth/roles'
 import { LoginPage } from './components/LoginPage'
 import { PlanSidebar } from './components/PlanSidebar'
 import { RouteMap } from './components/RouteMap'
+import { ShipmentsPage } from './components/ShipmentsPage'
 import { UserBar } from './components/UserBar'
 import { previewPlan } from './lib/api'
 import { demoRequest } from './lib/demo'
@@ -30,6 +31,37 @@ function Planner() {
   )
 }
 
+type View = 'shipments' | 'plan'
+
+const VIEWS: { id: View; label: string }[] = [
+  { id: 'shipments', label: 'Envíos' },
+  { id: 'plan', label: 'Planificar (demo)' },
+]
+
+function StaffArea() {
+  const [view, setView] = useState<View>('shipments')
+  return (
+    <>
+      <nav className="flex gap-1 border-b border-stone-200 bg-white px-4" aria-label="Secciones">
+        {VIEWS.map((v) => (
+          <button
+            key={v.id}
+            type="button"
+            onClick={() => setView(v.id)}
+            aria-current={view === v.id ? 'page' : undefined}
+            className={`border-b-2 px-3 py-2 text-sm ${
+              view === v.id ? 'border-zonda-600 font-medium text-zonda-700' : 'border-transparent text-stone-500'
+            }`}
+          >
+            {v.label}
+          </button>
+        ))}
+      </nav>
+      {view === 'shipments' ? <ShipmentsPage /> : <Planner />}
+    </>
+  )
+}
+
 export default function App() {
   const { user, checking, login, logout } = useAuth()
 
@@ -42,7 +74,7 @@ export default function App() {
     <div className="flex h-full flex-col">
       <UserBar user={user} onLogout={logout} />
       {canPlan(user.role) ? (
-        <Planner />
+        <StaffArea />
       ) : (
         <p className="p-6 text-stone-600">La vista del chofer con sus paradas del día llega en el próximo paso.</p>
       )}

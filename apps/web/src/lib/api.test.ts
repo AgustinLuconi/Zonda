@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, fetchMe, login, setAccessToken, setUnauthorizedHandler } from './api'
+import { ApiError, fetchMe, importShipments, login, setAccessToken, setUnauthorizedHandler } from './api'
 
 function mockFetch(status: number, body: unknown) {
   const fn = vi.fn().mockResolvedValue(
@@ -39,5 +39,16 @@ describe('api', () => {
     setUnauthorizedHandler(handler)
     await expect(fetchMe()).rejects.toBeInstanceOf(ApiError)
     expect(handler).toHaveBeenCalledOnce()
+  })
+})
+
+describe('importShipments', () => {
+  it('manda el archivo y el modo de prueba', async () => {
+    const fetch = mockFetch(200, { dry_run: true, total_rows: 0, valid_rows: 0, created: 0, errors: [] })
+    const file = new File(['a;b'], 'envios.csv', { type: 'text/csv' })
+    await importShipments(file, true)
+    const [url, init] = fetch.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('/api/shipments/import?dry_run=true')
+    expect((init.body as FormData).get('file')).toBeInstanceOf(File)
   })
 })

@@ -176,6 +176,20 @@ class ShipmentOut(ShipmentIn):
     status: str
 
 
+class ImportRowError(BaseModel):
+    row: int = Field(description="Número de fila en el archivo, contando el encabezado como 1")
+    field: str | None
+    message: str
+
+
+class ImportResult(BaseModel):
+    dry_run: bool
+    total_rows: int
+    valid_rows: int
+    created: int
+    errors: list[ImportRowError]
+
+
 # ---------- Planificación ----------
 
 
