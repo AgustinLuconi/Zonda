@@ -21,7 +21,11 @@ def test_template_is_valid() -> None:
     assert first.weight_kg == 3.5
     assert first.service_seconds == 300
     assert first.time_window is not None and first.time_window.start == "09:00"
-    assert result.shipments[1][1].required_skills == ["refrigerado"]
+    second = result.shipments[1][1]
+    assert second.required_skills == ["refrigerado"]
+    # Sin lat y lon: se va a ubicar con la dirección.
+    assert second.location is None
+    assert second.province == "Mendoza"
 
 
 def test_comma_separated_with_dot_decimals_and_english_like_headers() -> None:
@@ -41,7 +45,7 @@ def test_excel_windows_encoding_with_bom_free_accents() -> None:
 
 def test_reports_errors_per_row_with_spanish_column_names() -> None:
     text = HEADER + (
-        "A1;Ana;Calle 1;;-68,8;;;;;;\n"  # falta lat
+        "A1;Ana;Calle 1;;-68,8;;;;;;\n"  # falta lat pero está lon
         "A2;;Calle 2;-32,9;-68,8;;;;;;\n"  # falta destinatario
         "A3;Bea;Calle 3;-32,9;-68,8;muchos;;;;;\n"  # peso no numérico
         "A4;Ceci;Calle 4;-32,9;-68,8;;;13:00;09:00;;\n"  # ventana invertida
@@ -70,8 +74,14 @@ def test_skips_empty_lines() -> None:
 
 
 def test_rejects_missing_columns() -> None:
-    with pytest.raises(CsvFormatError, match="Faltan columnas: lat, lon"):
-        parse("referencia;destinatario;direccion\nA1;Ana;Calle\n")
+    with pytest.raises(CsvFormatError, match="Faltan columnas: destinatario, direccion"):
+        parse("referencia;lat;lon\nA1;-32,9;-68,8\n")
+
+
+def test_coordinates_are_optional() -> None:
+    result = parse("referencia;destinatario;direccion\nA1;Ana;San Martín 1200\n")
+    assert result.errors == []
+    assert result.shipments[0][1].location is None
 
 
 def test_rejects_empty_and_huge_files() -> None:

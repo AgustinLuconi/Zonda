@@ -11,20 +11,27 @@ from sqlalchemy.orm import Session
 
 from zonda.api.auth import Staff
 from zonda.api.csv_import import MAX_BYTES, TEMPLATE, CsvFormatError, parse_shipments_csv
+from zonda.api.deps import get_geocoder
 from zonda.api.schemas import (
     ImportResult,
     ImportRowError,
     LocationSchema,
+    LocationUpdate,
     ShipmentIn,
     ShipmentOut,
     TimeWindowSchema,
 )
+from zonda.domain.geocoding import GeocodeQuery, Geocoder, GeocodingError
+from zonda.domain.models import Location
 from zonda.infrastructure.db.geo import from_point, to_point
-from zonda.infrastructure.db.models import ShipmentRow, ShipmentStatus
+from zonda.infrastructure.db.models import LocationSource, ShipmentRow, ShipmentStatus
 from zonda.infrastructure.db.session import get_session
 
 router = APIRouter(prefix="/shipments", tags=["envíos"], dependencies=[Staff])
 DB = Annotated[Session, Depends(get_session)]
+GeocoderDep = Annotated[Geocoder, Depends(get_geocoder)]
+
+NOT_FOUND_MESSAGE = "No encontramos la dirección: revisala o agregá lat y lon"
 
 
 def _out(row: ShipmentRow) -> ShipmentOut:
@@ -39,6 +46,7 @@ def _out(row: ShipmentRow) -> ShipmentOut:
         recipient_name=row.recipient_name,
         address=row.address,
         location=LocationSchema.from_domain(from_point(row.location)),
+        location_source=row.location_source.value,
         weight_kg=row.weight_kg,
         service_seconds=row.service_seconds,
         time_window=window,
@@ -46,6 +54,29 @@ def _out(row: ShipmentRow) -> ShipmentOut:
         priority=row.priority,
         status=row.status.value,
     )
+
+
+def _geocode(geocoder: Geocoder, shipments: list[ShipmentIn]) -> list[Location | None]:
+    """Ubica los envíos que no traen coordenadas. Devuelve una ubicación por envío."""
+    pending = [i for i, s in enumerate(shipments) if s.location is None]
+    found: list[Location | None] = [
+        s.location.to_domain() if s.location else None for s in shipments
+    ]
+    if not pending:
+        return found
+    queries = [
+        GeocodeQuery(address=shipments[i].address, province=shipments[i].province) for i in pending
+    ]
+    try:
+        results = geocoder.geocode_many(queries)
+    except GeocodingError as exc:
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            "El servicio de direcciones no responde. Probá en un rato o agregá lat y lon.",
+        ) from exc
+    for i, result in zip(pending, results, strict=True):
+        found[i] = result.location if result else None
+    return found
 
 
 @router.get("", response_model=list[ShipmentOut])
@@ -61,13 +92,14 @@ def list_shipments(
     return [_out(r) for r in session.scalars(query)]
 
 
-def _new_row(body: ShipmentIn) -> ShipmentRow:
+def _new_row(body: ShipmentIn, location: Location) -> ShipmentRow:
     window = body.time_window.to_domain() if body.time_window else None
     return ShipmentRow(
         reference=body.reference,
         recipient_name=body.recipient_name,
         address=body.address,
-        location=to_point(body.location.to_domain()),
+        location=to_point(location),
+        location_source=LocationSource.FILE if body.location else LocationSource.GEOCODED,
         weight_kg=body.weight_kg,
         service_seconds=body.service_seconds,
         window_start=window.start if window else None,
@@ -78,8 +110,12 @@ def _new_row(body: ShipmentIn) -> ShipmentRow:
 
 
 @router.post("", response_model=ShipmentOut, status_code=status.HTTP_201_CREATED)
-def create_shipment(body: ShipmentIn, session: DB) -> ShipmentOut:
-    row = _new_row(body)
+def create_shipment(body: ShipmentIn, session: DB, geocoder: GeocoderDep) -> ShipmentOut:
+    """Crea un envío. Sin ``location``, la ubica a partir de la dirección."""
+    location = _geocode(geocoder, [body])[0]
+    if location is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, NOT_FOUND_MESSAGE)
+    row = _new_row(body, location)
     session.add(row)
     try:
         session.commit()
@@ -105,10 +141,14 @@ def import_template() -> Response:
 @router.post("/import", response_model=ImportResult)
 async def import_shipments(
     session: DB,
+    geocoder: GeocoderDep,
     file: Annotated[UploadFile, File(description="CSV con los envíos")],
     dry_run: Annotated[bool, Query(description="Solo validar, sin guardar")] = False,
 ) -> ImportResult:
-    """Importa envíos desde un CSV. Si alguna fila tiene errores no se guarda ninguna."""
+    """Importa envíos desde un CSV. Si alguna fila tiene errores no se guarda ninguna.
+
+    Las filas sin lat y lon se ubican a partir de la dirección (también al validar).
+    """
     content = await file.read(MAX_BYTES + 1)
     try:
         parsed = parse_shipments_csv(content)
@@ -120,6 +160,7 @@ async def import_shipments(
     existing = set(
         session.scalars(select(ShipmentRow.reference).where(ShipmentRow.reference.in_(references)))
     )
+    candidates = []
     for line, shipment in parsed.shipments:
         if shipment.reference in existing:
             errors.append(
@@ -127,20 +168,33 @@ async def import_shipments(
                     row=line, field="referencia", message="Ya existe un envío con esa referencia"
                 )
             )
+        else:
+            candidates.append((line, shipment))
+
+    locations = _geocode(geocoder, [s for _, s in candidates])
+    ready: list[tuple[ShipmentIn, Location]] = []
+    geocoded = 0
+    for (line, shipment), location in zip(candidates, locations, strict=True):
+        if location is None:
+            errors.append(ImportRowError(row=line, field="direccion", message=NOT_FOUND_MESSAGE))
+            continue
+        if shipment.location is None:
+            geocoded += 1
+        ready.append((shipment, location))
     errors.sort(key=lambda e: e.row)
-    valid = [s for _, s in parsed.shipments if s.reference not in existing]
 
     created = 0
     if not dry_run and not errors:
-        session.add_all(_new_row(s) for s in valid)
+        session.add_all(_new_row(s, loc) for s, loc in ready)
         session.commit()
-        created = len(valid)
+        created = len(ready)
 
     return ImportResult(
         dry_run=dry_run,
         total_rows=parsed.total_rows,
-        valid_rows=len(valid),
+        valid_rows=len(ready),
         created=created,
+        geocoded=geocoded,
         errors=errors,
     )
 
@@ -150,4 +204,17 @@ def get_shipment(shipment_id: uuid.UUID, session: DB) -> ShipmentOut:
     row = session.get(ShipmentRow, shipment_id)
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Envío no encontrado")
+    return _out(row)
+
+
+@router.put("/{shipment_id}/location", response_model=ShipmentOut)
+def update_location(shipment_id: uuid.UUID, body: LocationUpdate, session: DB) -> ShipmentOut:
+    """Corrige la ubicación de un envío, por ejemplo moviendo el punto en el mapa."""
+    row = session.get(ShipmentRow, shipment_id)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Envío no encontrado")
+    row.location = to_point(body.location.to_domain())
+    row.location_source = LocationSource.MANUAL
+    session.commit()
+    session.refresh(row)
     return _out(row)

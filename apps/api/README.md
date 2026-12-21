@@ -42,6 +42,9 @@ Variables con prefijo `ZONDA_` (ver `.env.example` en la raíz):
 | `ZONDA_OSRM_URL` | URL de OSRM | `http://localhost:5000` |
 | `ZONDA_OPTIMIZER` | `greedy`, `vroom` | `greedy` |
 | `ZONDA_VROOM_URL` | URL de vroom-express | `http://localhost:3000` |
+| `ZONDA_GEOCODER` | `georef`, `none` | `georef` |
+| `ZONDA_GEOREF_URL` | URL de la API de Georef | `https://apis.datos.gob.ar/georef/api/v2.0` |
+| `ZONDA_DEFAULT_PROVINCE` | Provincia si la dirección no la dice | `Mendoza` |
 | `ZONDA_ENVIRONMENT` | `development`, `test`, `production` | `development` |
 | `ZONDA_JWT_SECRET` | Clave para firmar los tokens (32+ caracteres en producción) | clave de desarrollo |
 | `ZONDA_ACCESS_TOKEN_MINUTES` | Duración de la sesión | `60` |
