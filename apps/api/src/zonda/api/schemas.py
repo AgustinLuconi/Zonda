@@ -9,6 +9,8 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from zonda.domain import models as dm
+from zonda.domain.users import AuthenticatedUser, Role
+from zonda.infrastructure.security import MIN_PASSWORD_LENGTH
 
 _CLOCK = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$|^24:00$")
 
@@ -66,6 +68,63 @@ class TimeWindowSchema(BaseModel):
 
 Skills = Annotated[list[Annotated[str, Field(min_length=1, max_length=40)]], Field(max_length=20)]
 DEFAULT_SHIFT = TimeWindowSchema(start="08:00", end="18:00")
+
+
+# ---------- Usuarios y autenticación ----------
+
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+Password = Annotated[str, Field(min_length=MIN_PASSWORD_LENGTH, max_length=128)]
+
+
+def _normalize_email(value: str) -> str:
+    email = value.strip().lower()
+    if not _EMAIL.match(email):
+        raise ValueError("Email inválido")
+    return email
+
+
+class UserOut(BaseModel):
+    id: str
+    email: str
+    full_name: str
+    role: Role
+    is_active: bool
+
+    @classmethod
+    def from_user(cls, user: AuthenticatedUser, is_active: bool) -> UserOut:
+        return cls(
+            id=user.id,
+            email=user.email,
+            full_name=user.full_name,
+            role=user.role,
+            is_active=is_active,
+        )
+
+
+class UserCreate(BaseModel):
+    email: Annotated[str, Field(max_length=254)]
+    full_name: Annotated[str, Field(min_length=1, max_length=120)]
+    password: Password
+    role: Role
+
+    @field_validator("email")
+    @classmethod
+    def _valid_email(cls, v: str) -> str:
+        return _normalize_email(v)
+
+
+class UserUpdate(BaseModel):
+    full_name: Annotated[str | None, Field(min_length=1, max_length=120)] = None
+    role: Role | None = None
+    is_active: bool | None = None
+    password: Password | None = None
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
+    user: UserOut
 
 
 # ---------- Depósitos ----------

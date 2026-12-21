@@ -1,9 +1,20 @@
 from fastapi.testclient import TestClient
 
+from zonda.api.auth import get_current_user
 from zonda.api.schemas import clock_to_seconds, seconds_to_clock
+from zonda.domain.users import AuthenticatedUser, Role
 from zonda.main import create_app
 
-client = TestClient(create_app())
+
+def _client_as(role: Role | None) -> TestClient:
+    app = create_app()
+    if role is not None:
+        user = AuthenticatedUser(id="u1", email="u@zonda.test", full_name="Prueba", role=role)
+        app.dependency_overrides[get_current_user] = lambda: user
+    return TestClient(app)
+
+
+client = _client_as(Role.DISPATCHER)
 
 PAYLOAD = {
     "depots": [{"id": "dep", "name": "Centro", "location": {"lat": -32.8895, "lon": -68.8458}}],
@@ -54,6 +65,24 @@ def test_preview_rejects_unknown_depot() -> None:
     response = client.post("/api/plans/preview", json=bad)
     assert response.status_code == 422
     assert "depósito" in response.json()["detail"]
+
+
+def test_preview_requires_login() -> None:
+    response = _client_as(None).post("/api/plans/preview", json=PAYLOAD)
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_preview_is_not_for_drivers() -> None:
+    response = _client_as(Role.DRIVER).post("/api/plans/preview", json=PAYLOAD)
+    assert response.status_code == 403
+
+
+def test_preview_with_invalid_token() -> None:
+    response = _client_as(None).post(
+        "/api/plans/preview", json=PAYLOAD, headers={"Authorization": "Bearer cualquiera"}
+    )
+    assert response.status_code == 401
 
 
 def test_clock_helpers() -> None:

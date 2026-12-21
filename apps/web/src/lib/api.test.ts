@@ -1,0 +1,43 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ApiError, fetchMe, login, setAccessToken, setUnauthorizedHandler } from './api'
+
+function mockFetch(status: number, body: unknown) {
+  const fn = vi.fn().mockResolvedValue(
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }),
+  )
+  vi.stubGlobal('fetch', fn)
+  return fn
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  setAccessToken(null)
+  setUnauthorizedHandler(null)
+})
+
+describe('api', () => {
+  it('manda el login como formulario OAuth2', async () => {
+    const fetch = mockFetch(200, { access_token: 't', token_type: 'bearer', expires_in: 60, user: {} })
+    await login('a@b.com', 'clave-larga-1')
+    const [url, init] = fetch.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('/api/auth/login')
+    expect(String(init.body)).toBe('username=a%40b.com&password=clave-larga-1')
+  })
+
+  it('agrega el token en los pedidos', async () => {
+    const fetch = mockFetch(200, { id: '1' })
+    setAccessToken('abc')
+    await fetchMe()
+    const init = fetch.mock.calls[0][1] as RequestInit
+    expect(new Headers(init.headers).get('Authorization')).toBe('Bearer abc')
+  })
+
+  it('avisa cuando la sesión vence', async () => {
+    mockFetch(401, { detail: 'Sesión inválida o vencida' })
+    const handler = vi.fn()
+    setAccessToken('vencido')
+    setUnauthorizedHandler(handler)
+    await expect(fetchMe()).rejects.toBeInstanceOf(ApiError)
+    expect(handler).toHaveBeenCalledOnce()
+  })
+})

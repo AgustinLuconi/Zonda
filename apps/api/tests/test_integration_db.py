@@ -17,8 +17,9 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from alembic import command
+from zonda.cli import create_admin
 from zonda.config import get_settings
-from zonda.infrastructure.db.session import get_session
+from zonda.infrastructure.db.session import get_engine, get_session, get_sessionmaker
 from zonda.main import create_app
 
 DATABASE_URL = os.environ.get("ZONDA_TEST_DATABASE_URL")
@@ -28,13 +29,21 @@ pytestmark = [
 ]
 
 API_DIR = Path(__file__).resolve().parents[1]
+ADMIN_EMAIL = "admin@zonda.test"
+ADMIN_PASSWORD = "clave-admin-segura"
+
+
+def _clear_caches() -> None:
+    get_settings.cache_clear()
+    get_engine.cache_clear()
+    get_sessionmaker.cache_clear()
 
 
 @pytest.fixture(scope="module")
 def client() -> Iterator[TestClient]:
     assert DATABASE_URL is not None
     os.environ["ZONDA_DATABASE_URL"] = DATABASE_URL
-    get_settings.cache_clear()
+    _clear_caches()
 
     engine = create_engine(DATABASE_URL)
     with engine.begin() as conn:
@@ -43,6 +52,7 @@ def client() -> Iterator[TestClient]:
     config = Config(str(API_DIR / "alembic.ini"))
     config.set_main_option("script_location", str(API_DIR / "alembic"))
     command.upgrade(config, "head")
+    create_admin(ADMIN_EMAIL, "Admin Zonda", ADMIN_PASSWORD)
 
     factory = sessionmaker(bind=engine, expire_on_commit=False)
 
@@ -58,12 +68,95 @@ def client() -> Iterator[TestClient]:
     # Comprobamos también que la migración se puede deshacer.
     command.downgrade(config, "base")
     engine.dispose()
-    get_settings.cache_clear()
+    get_engine().dispose()
+    _clear_caches()
 
 
-def test_full_flow(client: TestClient) -> None:
+def login(client: TestClient, email: str, password: str) -> dict[str, str]:
+    response = client.post("/api/auth/login", data={"username": email, "password": password})
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+@pytest.fixture(scope="module")
+def admin(client: TestClient) -> dict[str, str]:
+    return login(client, ADMIN_EMAIL, ADMIN_PASSWORD)
+
+
+def test_login_and_me(client: TestClient, admin: dict[str, str]) -> None:
+    me = client.get("/api/auth/me", headers=admin)
+    assert me.json()["role"] == "admin"
+    # El email no distingue mayúsculas.
+    login(client, "ADMIN@zonda.test", ADMIN_PASSWORD)
+
+
+def test_login_rejects_bad_credentials(client: TestClient) -> None:
+    for email, password in [(ADMIN_EMAIL, "incorrecta-123"), ("nadie@zonda.test", "x" * 12)]:
+        response = client.post("/api/auth/login", data={"username": email, "password": password})
+        assert response.status_code == 401
+        assert response.json()["detail"] == "Email o contraseña incorrectos"
+
+
+def test_roles_and_user_management(client: TestClient, admin: dict[str, str]) -> None:
+    created = client.post(
+        "/api/users",
+        headers=admin,
+        json={
+            "email": "Chofer@Zonda.test",
+            "full_name": "Chofer Uno",
+            "password": "clave-chofer-1",
+            "role": "driver",
+        },
+    )
+    assert created.status_code == 201, created.text
+    driver_id = created.json()["id"]
+    assert created.json()["email"] == "chofer@zonda.test"
+
+    short = client.post(
+        "/api/users",
+        headers=admin,
+        json={"email": "x@zonda.test", "full_name": "X", "password": "corta", "role": "driver"},
+    )
+    assert short.status_code == 422
+
+    driver = login(client, "chofer@zonda.test", "clave-chofer-1")
+    assert client.get("/api/shipments", headers=driver).status_code == 403
+    assert client.get("/api/users", headers=driver).status_code == 403
+
+    # Lo pasamos a despachante: el cambio vale con el mismo token.
+    promoted = client.patch(f"/api/users/{driver_id}", headers=admin, json={"role": "dispatcher"})
+    assert promoted.json()["role"] == "dispatcher"
+    assert client.get("/api/shipments", headers=driver).status_code == 200
+    # Un despachante lee la flota pero no la modifica.
+    assert client.get("/api/depots", headers=driver).status_code == 200
+    depot = {"name": "X", "location": {"lat": -32.9, "lon": -68.8}}
+    assert client.post("/api/depots", headers=driver, json=depot).status_code == 403
+
+    # Desactivado, su token deja de servir.
+    client.patch(f"/api/users/{driver_id}", headers=admin, json={"is_active": False})
+    assert client.get("/api/auth/me", headers=driver).status_code == 401
+    rejected = client.post(
+        "/api/auth/login", data={"username": "chofer@zonda.test", "password": "clave-chofer-1"}
+    )
+    assert rejected.status_code == 401
+
+
+def test_admin_cannot_lock_themselves_out(client: TestClient, admin: dict[str, str]) -> None:
+    me = client.get("/api/auth/me", headers=admin).json()
+    for change in ({"role": "driver"}, {"is_active": False}):
+        response = client.patch(f"/api/users/{me['id']}", headers=admin, json=change)
+        assert response.status_code == 409
+
+
+def test_everything_requires_login(client: TestClient) -> None:
+    for path in ("/api/depots", "/api/vehicles", "/api/shipments", "/api/users", "/api/auth/me"):
+        assert client.get(path).status_code == 401, path
+
+
+def test_full_flow(client: TestClient, admin: dict[str, str]) -> None:
     depot = client.post(
         "/api/depots",
+        headers=admin,
         json={"name": "Centro", "location": {"lat": -32.8895, "lon": -68.8458}},
     )
     assert depot.status_code == 201, depot.text
@@ -72,6 +165,7 @@ def test_full_flow(client: TestClient) -> None:
 
     vehicle = client.post(
         "/api/vehicles",
+        headers=admin,
         json={
             "name": "Camioneta 1",
             "plate": "AB123CD",
@@ -85,6 +179,7 @@ def test_full_flow(client: TestClient) -> None:
 
     duplicate = client.post(
         "/api/vehicles",
+        headers=admin,
         json={"name": "Otra", "plate": "AB123CD", "depot_id": depot_id, "capacity_kg": 10},
     )
     assert duplicate.status_code == 409
@@ -92,6 +187,7 @@ def test_full_flow(client: TestClient) -> None:
     for i, (lat, lon) in enumerate([(-32.8908, -68.8272), (-32.9268, -68.8445)], start=1):
         shipment = client.post(
             "/api/shipments",
+            headers=admin,
             json={
                 "reference": f"ENV-{i}",
                 "recipient_name": f"Cliente {i}",
@@ -104,22 +200,22 @@ def test_full_flow(client: TestClient) -> None:
         assert shipment.status_code == 201, shipment.text
         assert shipment.json()["status"] == "pending"
 
-    listed = client.get("/api/shipments", params={"status": "pending"})
+    listed = client.get("/api/shipments", headers=admin, params={"status": "pending"})
     assert len(listed.json()) == 2
 
     # Capacidad 50 kg y dos envíos de 30: entra uno y el otro queda sin asignar.
-    plan = client.post("/api/plans", json={})
+    plan = client.post("/api/plans", headers=admin, json={})
     assert plan.status_code == 200, plan.text
     body = plan.json()
     assert len(body["routes"]) == 1
     assert len(body["routes"][0]["stops"]) == 1
     assert len(body["unassigned"]) == 1
 
-    blocked = client.delete(f"/api/depots/{depot_id}")
+    blocked = client.delete(f"/api/depots/{depot_id}", headers=admin)
     assert blocked.status_code == 409
 
 
-def test_not_found(client: TestClient) -> None:
+def test_not_found(client: TestClient, admin: dict[str, str]) -> None:
     missing = "00000000-0000-0000-0000-000000000000"
-    assert client.get(f"/api/depots/{missing}").status_code == 404
-    assert client.get(f"/api/shipments/{missing}").status_code == 404
+    assert client.get(f"/api/depots/{missing}", headers=admin).status_code == 404
+    assert client.get(f"/api/shipments/{missing}", headers=admin).status_code == 404

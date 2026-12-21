@@ -8,12 +8,13 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from zonda.api.auth import Staff
 from zonda.api.schemas import LocationSchema, ShipmentIn, ShipmentOut, TimeWindowSchema
 from zonda.infrastructure.db.geo import from_point, to_point
 from zonda.infrastructure.db.models import ShipmentRow, ShipmentStatus
 from zonda.infrastructure.db.session import get_session
 
-router = APIRouter(prefix="/shipments", tags=["envíos"])
+router = APIRouter(prefix="/shipments", tags=["envíos"], dependencies=[Staff])
 DB = Annotated[Session, Depends(get_session)]
 
 
