@@ -58,6 +58,8 @@ Con la demo de 24 envíos, VROOM recorre unos 81 km contra 114 km del optimizado
 | GET, POST | `/api/depots` | Depósitos |
 | GET, POST | `/api/vehicles` | Vehículos (capacidad, jornada, habilidades) |
 | GET, POST | `/api/shipments` | Envíos (ubicación, peso, ventana horaria) |
+| POST | `/api/shipments/import` | Carga envíos desde un CSV (`dry_run=true` solo valida) |
+| GET | `/api/shipments/import/template` | Planilla CSV de ejemplo |
 | POST | `/api/plans/preview` | Planifica con datos enviados en el pedido, sin guardar |
 | POST | `/api/plans` | Planifica con los vehículos y envíos pendientes guardados |
 
@@ -72,11 +74,34 @@ Con la demo de 24 envíos, VROOM recorre unos 81 km contra 114 km del optimizado
 El login usa JWT con contraseñas guardadas con Argon2. El rol se lee de la base en cada pedido,
 así que si un administrador desactiva a alguien o le cambia el rol, vale al instante.
 
+## Carga de envíos por CSV
+
+En el panel, **Envíos → Subir CSV**. Primero se valida el archivo y se muestran los errores por fila;
+si está todo bien, se confirma la carga. Si alguna fila tiene un error no se guarda ninguna.
+
+Columnas (en cualquier orden, sin importar mayúsculas ni tildes):
+
+| Columna | Obligatoria | Ejemplo |
+| --- | --- | --- |
+| `referencia` | Sí | `ENV-001` |
+| `destinatario` | Sí | `María Gómez` |
+| `direccion` | Sí | `San Martín 1200, Mendoza` |
+| `lat`, `lon` | Sí, por ahora | `-32,8895` y `-68,8458` |
+| `peso_kg` | No | `3,5` |
+| `servicio_min` | No | `5` (minutos en la parada) |
+| `desde`, `hasta` | No, pero van juntas | `09:00` y `13:00` |
+| `prioridad` | No | `0` a `100` |
+| `habilidades` | No | `refrigerado` (varias separadas con `\|`) |
+
+Acepta separador `;` o `,`, decimales con coma o punto, y archivos guardados por Excel
+(UTF-8 o Windows-1252). Hasta 5000 envíos y 2 MB por archivo.
+
 ## Hoja de ruta
 
 - [x] Base: modelos, migraciones, planificación con VROOM/OSRM, mapa con demo, CI
 - [x] Login con roles (administrador, despachante, chofer) con JWT
-- [ ] Carga de envíos por CSV y geocodificación con ajuste en el mapa
+- [x] Carga de envíos por CSV
+- [ ] Geocodificación de direcciones y ajuste de la ubicación en el mapa
 - [ ] Guardar planes, rutas y paradas; ajuste manual y recálculo
 - [ ] Optimización en segundo plano (Redis + cola de trabajos) y avisos por WebSocket
 - [ ] Vista del chofer: paradas, navegación y prueba de entrega con foto

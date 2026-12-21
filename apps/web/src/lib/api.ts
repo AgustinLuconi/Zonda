@@ -105,7 +105,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function send(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers)
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
   const response = await fetch(`${API_URL}${path}`, { ...init, headers })
@@ -120,6 +120,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     }
     throw new ApiError(response.status, detail)
   }
+  return response
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await send(path, init)
   return (await response.json()) as T
 }
 
@@ -145,4 +150,50 @@ export function fetchMe(): Promise<User> {
 
 export function previewPlan(body: PlanPreviewRequest): Promise<Plan> {
   return postJson<Plan>('/api/plans/preview', body)
+}
+
+export type ShipmentStatus = 'pending' | 'planned' | 'delivered' | 'failed' | 'cancelled'
+
+export interface Shipment {
+  id: string
+  reference: string
+  recipient_name: string
+  address: string
+  location: LatLon
+  weight_kg: number
+  service_seconds: number
+  time_window: TimeWindow | null
+  required_skills: string[]
+  priority: number
+  status: ShipmentStatus
+}
+
+export interface ImportRowError {
+  row: number
+  field: string | null
+  message: string
+}
+
+export interface ImportResult {
+  dry_run: boolean
+  total_rows: number
+  valid_rows: number
+  created: number
+  errors: ImportRowError[]
+}
+
+export function listShipments(): Promise<Shipment[]> {
+  return request<Shipment[]>('/api/shipments?limit=500')
+}
+
+/** Con dryRun solo valida el archivo; sin dryRun guarda los envíos si no hay errores. */
+export function importShipments(file: File, dryRun: boolean): Promise<ImportResult> {
+  const form = new FormData()
+  form.append('file', file)
+  return request<ImportResult>(`/api/shipments/import?dry_run=${dryRun}`, { method: 'POST', body: form })
+}
+
+export async function downloadTemplate(): Promise<Blob> {
+  const response = await send('/api/shipments/import/template')
+  return response.blob()
 }

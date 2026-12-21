@@ -219,3 +219,55 @@ def test_not_found(client: TestClient, admin: dict[str, str]) -> None:
     missing = "00000000-0000-0000-0000-000000000000"
     assert client.get(f"/api/depots/{missing}", headers=admin).status_code == 404
     assert client.get(f"/api/shipments/{missing}", headers=admin).status_code == 404
+
+
+CSV = (
+    "referencia;destinatario;direccion;lat;lon;peso_kg\n"
+    "CSV-1;Ana;Calle 1;-32,89;-68,84;2\n"
+    "CSV-2;Beto;Calle 2;-32,91;-68,85;4,5\n"
+)
+
+
+def _upload(client: TestClient, headers: dict[str, str], text: str, dry_run: bool):  # type: ignore[no-untyped-def]
+    return client.post(
+        "/api/shipments/import",
+        headers=headers,
+        params={"dry_run": str(dry_run).lower()},
+        files={"file": ("envios.csv", text.encode(), "text/csv")},
+    )
+
+
+def test_csv_import(client: TestClient, admin: dict[str, str]) -> None:
+    preview = _upload(client, admin, CSV, dry_run=True)
+    assert preview.status_code == 200, preview.text
+    assert preview.json() == {
+        "dry_run": True,
+        "total_rows": 2,
+        "valid_rows": 2,
+        "created": 0,
+        "errors": [],
+    }
+    assert client.get("/api/shipments", headers=admin, params={"status": "pending"}).json()
+
+    done = _upload(client, admin, CSV, dry_run=False).json()
+    assert done["created"] == 2
+    refs = {s["reference"] for s in client.get("/api/shipments", headers=admin).json()}
+    assert {"CSV-1", "CSV-2"} <= refs
+
+    # Subirlo de nuevo choca con las referencias que ya existen y no guarda nada.
+    again = _upload(client, admin, CSV, dry_run=False).json()
+    assert again["created"] == 0
+    assert [e["row"] for e in again["errors"]] == [2, 3]
+
+    # Un error en una fila frena todo el archivo.
+    mixed = CSV.replace("CSV-1", "CSV-3").replace("CSV-2;Beto", "CSV-4;")
+    result = _upload(client, admin, mixed, dry_run=False).json()
+    assert result["created"] == 0
+    refs = {s["reference"] for s in client.get("/api/shipments", headers=admin).json()}
+    assert "CSV-3" not in refs
+
+    bad = _upload(client, admin, "hola;chau\n1;2\n", dry_run=True)
+    assert bad.status_code == 422
+
+    template = client.get("/api/shipments/import/template", headers=admin)
+    assert template.headers["content-type"].startswith("text/csv")
