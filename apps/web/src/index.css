@@ -1,0 +1,16 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --color-zonda-50: #fffbeb;
+  --color-zonda-100: #fef3c7;
+  --color-zonda-500: #d97706;
+  --color-zonda-600: #b45309;
+  --color-zonda-700: #92400e;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}

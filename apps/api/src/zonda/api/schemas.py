@@ -1,0 +1,246 @@
+"""Esquemas de entrada y salida de la API. Las horas viajan como texto "HH:MM"."""
+
+from __future__ import annotations
+
+import re
+import uuid
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from zonda.domain import models as dm
+
+_CLOCK = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$|^24:00$")
+
+MAX_PREVIEW_SHIPMENTS = 500
+MAX_PREVIEW_VEHICLES = 50
+
+
+def clock_to_seconds(value: str) -> int:
+    if not _CLOCK.match(value):
+        raise ValueError(f"Hora inválida: {value!r}, usá HH:MM")
+    hours, minutes = value.split(":")
+    return int(hours) * 3600 + int(minutes) * 60
+
+
+def seconds_to_clock(value: int) -> str:
+    minutes = round(value / 60)
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+class LocationSchema(BaseModel):
+    lat: Annotated[float, Field(ge=-90, le=90)]
+    lon: Annotated[float, Field(ge=-180, le=180)]
+
+    def to_domain(self) -> dm.Location:
+        return dm.Location(lat=self.lat, lon=self.lon)
+
+    @classmethod
+    def from_domain(cls, loc: dm.Location) -> LocationSchema:
+        return cls(lat=loc.lat, lon=loc.lon)
+
+
+class TimeWindowSchema(BaseModel):
+    start: str = Field(examples=["09:00"])
+    end: str = Field(examples=["13:00"])
+
+    @field_validator("start", "end")
+    @classmethod
+    def _valid_clock(cls, v: str) -> str:
+        clock_to_seconds(v)
+        return v
+
+    @model_validator(mode="after")
+    def _ordered(self) -> TimeWindowSchema:
+        if clock_to_seconds(self.end) < clock_to_seconds(self.start):
+            raise ValueError("La hora de fin tiene que ser posterior a la de inicio")
+        return self
+
+    def to_domain(self) -> dm.TimeWindow:
+        return dm.TimeWindow(clock_to_seconds(self.start), clock_to_seconds(self.end))
+
+    @classmethod
+    def from_seconds(cls, start: int, end: int) -> TimeWindowSchema:
+        return cls(start=seconds_to_clock(start), end=seconds_to_clock(end))
+
+
+Skills = Annotated[list[Annotated[str, Field(min_length=1, max_length=40)]], Field(max_length=20)]
+DEFAULT_SHIFT = TimeWindowSchema(start="08:00", end="18:00")
+
+
+# ---------- Depósitos ----------
+
+
+class DepotIn(BaseModel):
+    name: Annotated[str, Field(min_length=1, max_length=120)]
+    address: Annotated[str | None, Field(max_length=255)] = None
+    location: LocationSchema
+
+
+class DepotOut(DepotIn):
+    id: uuid.UUID
+
+
+# ---------- Vehículos ----------
+
+
+class VehicleIn(BaseModel):
+    name: Annotated[str, Field(min_length=1, max_length=120)]
+    plate: Annotated[str | None, Field(max_length=20)] = None
+    depot_id: uuid.UUID
+    capacity_kg: Annotated[float, Field(gt=0, le=60_000)]
+    shift: TimeWindowSchema = DEFAULT_SHIFT
+    skills: Skills = []
+
+
+class VehicleOut(VehicleIn):
+    id: uuid.UUID
+
+
+# ---------- Envíos ----------
+
+
+class ShipmentIn(BaseModel):
+    reference: Annotated[str, Field(min_length=1, max_length=60)]
+    recipient_name: Annotated[str, Field(min_length=1, max_length=120)]
+    address: Annotated[str, Field(min_length=1, max_length=255)]
+    location: LocationSchema
+    weight_kg: Annotated[float, Field(ge=0, le=30_000)] = 0
+    service_seconds: Annotated[int, Field(ge=0, le=4 * 3600)] = 300
+    time_window: TimeWindowSchema | None = None
+    required_skills: Skills = []
+    priority: Annotated[int, Field(ge=0, le=100)] = 0
+
+
+class ShipmentOut(ShipmentIn):
+    id: uuid.UUID
+    status: str
+
+
+# ---------- Planificación ----------
+
+
+class PreviewDepot(BaseModel):
+    id: Annotated[str, Field(min_length=1, max_length=60)]
+    name: Annotated[str, Field(min_length=1, max_length=120)]
+    location: LocationSchema
+
+
+class PreviewVehicle(BaseModel):
+    id: Annotated[str, Field(min_length=1, max_length=60)]
+    name: Annotated[str, Field(min_length=1, max_length=120)]
+    depot_id: str
+    capacity_kg: Annotated[float, Field(gt=0, le=60_000)]
+    shift: TimeWindowSchema = DEFAULT_SHIFT
+    skills: Skills = []
+
+
+class PreviewShipment(BaseModel):
+    id: Annotated[str, Field(min_length=1, max_length=60)]
+    location: LocationSchema
+    weight_kg: Annotated[float, Field(ge=0, le=30_000)] = 0
+    service_seconds: Annotated[int, Field(ge=0, le=4 * 3600)] = 300
+    time_window: TimeWindowSchema | None = None
+    required_skills: Skills = []
+    priority: Annotated[int, Field(ge=0, le=100)] = 0
+
+
+class PlanPreviewIn(BaseModel):
+    """Planificar sin guardar nada: útil para probar y para la demo del mapa."""
+
+    depots: Annotated[list[PreviewDepot], Field(min_length=1, max_length=20)]
+    vehicles: Annotated[list[PreviewVehicle], Field(min_length=1, max_length=MAX_PREVIEW_VEHICLES)]
+    shipments: Annotated[list[PreviewShipment], Field(max_length=MAX_PREVIEW_SHIPMENTS)]
+
+    def to_domain(self) -> dm.RoutingProblem:
+        return dm.RoutingProblem(
+            depots=tuple(
+                dm.Depot(id=d.id, name=d.name, location=d.location.to_domain()) for d in self.depots
+            ),
+            vehicles=tuple(
+                dm.Vehicle(
+                    id=v.id,
+                    name=v.name,
+                    depot_id=v.depot_id,
+                    capacity_kg=v.capacity_kg,
+                    shift=v.shift.to_domain(),
+                    skills=frozenset(v.skills),
+                )
+                for v in self.vehicles
+            ),
+            shipments=tuple(
+                dm.Shipment(
+                    id=s.id,
+                    location=s.location.to_domain(),
+                    weight_kg=s.weight_kg,
+                    service_seconds=s.service_seconds,
+                    time_window=s.time_window.to_domain() if s.time_window else None,
+                    required_skills=frozenset(s.required_skills),
+                    priority=s.priority,
+                )
+                for s in self.shipments
+            ),
+        )
+
+
+class PlanRequest(BaseModel):
+    """Planificar con lo guardado. Sin listas, usa todos los vehículos y envíos pendientes."""
+
+    vehicle_ids: list[uuid.UUID] | None = None
+    shipment_ids: list[uuid.UUID] | None = None
+
+
+class StopOut(BaseModel):
+    shipment_id: str
+    location: LocationSchema
+    arrival: str
+    load_after_kg: float
+
+
+class RouteOut(BaseModel):
+    vehicle_id: str
+    distance_m: int
+    duration_s: int
+    start: str
+    end: str
+    load_kg: float
+    stops: list[StopOut]
+
+
+class PlanOut(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"description": "Resultado de la planificación"})
+
+    engine: str
+    total_distance_m: int
+    total_duration_s: int
+    routes: list[RouteOut]
+    unassigned: list[str]
+
+    @classmethod
+    def from_domain(cls, plan: dm.Plan) -> PlanOut:
+        return cls(
+            engine=plan.engine,
+            total_distance_m=plan.total_distance_m,
+            total_duration_s=plan.total_duration_s,
+            unassigned=list(plan.unassigned),
+            routes=[
+                RouteOut(
+                    vehicle_id=r.vehicle_id,
+                    distance_m=r.distance_m,
+                    duration_s=r.duration_s,
+                    start=seconds_to_clock(r.start_seconds),
+                    end=seconds_to_clock(r.end_seconds),
+                    load_kg=r.load_kg,
+                    stops=[
+                        StopOut(
+                            shipment_id=s.shipment_id,
+                            location=LocationSchema.from_domain(s.location),
+                            arrival=seconds_to_clock(s.arrival_seconds),
+                            load_after_kg=s.load_after_kg,
+                        )
+                        for s in r.stops
+                    ],
+                )
+                for r in plan.routes
+            ],
+        )

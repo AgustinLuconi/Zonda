@@ -1,0 +1,53 @@
+# Uso:
+#   docker compose up -d db api                 # base de datos + API (ruteo aproximado)
+#   docker compose --profile routing up -d      # suma OSRM y VROOM (ver infra/osrm/README.md)
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: zonda
+      POSTGRES_PASSWORD: zonda
+      POSTGRES_DB: zonda
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zonda -d zonda"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./apps/api
+    environment:
+      ZONDA_DATABASE_URL: postgresql+psycopg://zonda:zonda@db:5432/zonda
+      ZONDA_MATRIX_PROVIDER: ${ZONDA_MATRIX_PROVIDER:-haversine}
+      ZONDA_OSRM_URL: http://osrm:5000
+      ZONDA_OPTIMIZER: ${ZONDA_OPTIMIZER:-greedy}
+      ZONDA_VROOM_URL: http://vroom:3000
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  osrm:
+    profiles: ["routing"]
+    image: osrm/osrm-backend:v5.27.1
+    command: osrm-routed --algorithm mld /data/mendoza.osrm
+    volumes:
+      - ./infra/osrm/data:/data
+    ports:
+      - "5000:5000"
+
+  vroom:
+    profiles: ["routing"]
+    image: vroomvrp/vroom-docker:v1.13.0
+    environment:
+      VROOM_ROUTER: osrm
+    ports:
+      - "3000:3000"
+
+volumes:
+  db-data:
