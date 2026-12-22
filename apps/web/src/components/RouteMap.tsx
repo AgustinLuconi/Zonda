@@ -33,7 +33,35 @@ export function RouteMap({ depots, routes, stops, fitKey, describeStop }: Props)
   const map = useRef<MapLibreMap | null>(null)
   const markers = useRef<Marker[]>([])
   const fitted = useRef<string | undefined>(undefined)
+  const ready = useRef(false)
   const latest = useRef({ depots, routes, stops, fitKey, describeStop })
+
+  // Vuelca los datos actuales en el mapa. Se llama al terminar de cargar el estilo y cada vez
+  // que cambian los datos. No se usa isStyleLoaded(): da false mientras bajan teselas nuevas
+  // y el evento "load" no se repite, así que los datos que llegaban en ese momento se perdían.
+  const apply = useRef(() => {
+    const instance = map.current
+    if (!instance || !ready.current) return
+    const { depots: d, routes: r, stops: s, fitKey: key } = latest.current
+    instance.getSource<GeoJSONSource>('routes')?.setData(r)
+    instance.getSource<GeoJSONSource>('stops')?.setData(s)
+
+    markers.current.forEach((m) => m.remove())
+    markers.current = d.map((depot) =>
+      new Marker({ color: '#1f2937' })
+        .setLngLat([depot.location.lon, depot.location.lat])
+        .setPopup(new Popup({ offset: 24 }).setText(depot.name))
+        .addTo(instance),
+    )
+
+    if (key !== undefined && fitted.current !== key) {
+      const bounds = new LngLatBounds()
+      d.forEach((depot) => bounds.extend([depot.location.lon, depot.location.lat]))
+      s.features.forEach((f) => bounds.extend(f.geometry.coordinates as [number, number]))
+      if (!bounds.isEmpty()) instance.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 0 })
+      fitted.current = key
+    }
+  })
 
   useEffect(() => {
     latest.current = { depots, routes, stops, fitKey, describeStop }
@@ -51,9 +79,8 @@ export function RouteMap({ depots, routes, stops, fitKey, describeStop }: Props)
     instance.addControl(new NavigationControl({ showCompass: false }), 'top-right')
 
     instance.on('load', () => {
-      const { routes: r, stops: s } = latest.current
-      instance.addSource('routes', { type: 'geojson', data: r })
-      instance.addSource('stops', { type: 'geojson', data: s })
+      instance.addSource('routes', { type: 'geojson', data: latest.current.routes })
+      instance.addSource('stops', { type: 'geojson', data: latest.current.stops })
 
       instance.addLayer({
         id: 'routes',
@@ -80,6 +107,8 @@ export function RouteMap({ depots, routes, stops, fitKey, describeStop }: Props)
         layout: { 'text-field': ['get', 'label'], 'text-size': 11, 'text-font': ['Noto Sans Bold'] },
         paint: { 'text-color': '#ffffff' },
       })
+      ready.current = true
+      apply.current()
     })
 
     instance.on('click', 'stops', (event: MapLayerMouseEvent) => {
@@ -96,36 +125,14 @@ export function RouteMap({ depots, routes, stops, fitKey, describeStop }: Props)
       markers.current = []
       instance.remove()
       map.current = null
+      ready.current = false
       exposeMapForTests('routes', null)
     }
   }, [])
 
   // Rutas, paradas, depósitos y encuadre.
   useEffect(() => {
-    const instance = map.current
-    if (!instance) return
-    const update = () => {
-      instance.getSource<GeoJSONSource>('routes')?.setData(routes)
-      instance.getSource<GeoJSONSource>('stops')?.setData(stops)
-
-      markers.current.forEach((m) => m.remove())
-      markers.current = depots.map((d) =>
-        new Marker({ color: '#1f2937' })
-          .setLngLat([d.location.lon, d.location.lat])
-          .setPopup(new Popup({ offset: 24 }).setText(d.name))
-          .addTo(instance),
-      )
-
-      if (fitKey !== undefined && fitted.current !== fitKey) {
-        const bounds = new LngLatBounds()
-        depots.forEach((d) => bounds.extend([d.location.lon, d.location.lat]))
-        stops.features.forEach((f) => bounds.extend(f.geometry.coordinates as [number, number]))
-        if (!bounds.isEmpty()) instance.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 0 })
-        fitted.current = fitKey
-      }
-    }
-    if (instance.isStyleLoaded()) update()
-    else instance.once('load', update)
+    apply.current()
   }, [depots, routes, stops, fitKey])
 
   return <div ref={container} className="h-full w-full" aria-label="Mapa de rutas" />

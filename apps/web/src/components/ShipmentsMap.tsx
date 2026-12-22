@@ -28,7 +28,23 @@ export function ShipmentsMap({ shipments, selectedId, onSelect, onMove }: Props)
   const map = useRef<MapLibreMap | null>(null)
   const marker = useRef<Marker | null>(null)
   const fitted = useRef(false)
+  const ready = useRef(false)
   const latest = useRef({ shipments, selectedId, onSelect, onMove })
+
+  // Puntos de todos los envíos y encuadre inicial. No se usa isStyleLoaded(): da false
+  // mientras bajan teselas y el evento "load" no se repite (ver RouteMap).
+  const apply = useRef(() => {
+    const instance = map.current
+    if (!instance || !ready.current) return
+    const { shipments: s, selectedId: sel } = latest.current
+    instance.getSource<GeoJSONSource>('shipments')?.setData(shipmentPoints(s, sel))
+    if (!fitted.current && s.length > 0) {
+      const bounds = new LngLatBounds()
+      s.forEach((x) => bounds.extend([x.location.lon, x.location.lat]))
+      instance.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 0 })
+      fitted.current = true
+    }
+  })
 
   useEffect(() => {
     latest.current = { shipments, selectedId, onSelect, onMove }
@@ -54,6 +70,8 @@ export function ShipmentsMap({ shipments, selectedId, onSelect, onMove }: Props)
           'circle-stroke-width': 2,
         },
       })
+      ready.current = true
+      apply.current()
     })
     instance.on('click', 'shipments', (event: MapLayerMouseEvent) => {
       const id = event.features?.[0]?.properties?.id as string | undefined
@@ -68,25 +86,13 @@ export function ShipmentsMap({ shipments, selectedId, onSelect, onMove }: Props)
       marker.current?.remove()
       instance.remove()
       map.current = null
+      ready.current = false
       exposeMapForTests('shipments', null)
     }
   }, [])
 
-  // Puntos de todos los envíos y encuadre inicial.
   useEffect(() => {
-    const instance = map.current
-    if (!instance) return
-    const update = () => {
-      instance.getSource<GeoJSONSource>('shipments')?.setData(shipmentPoints(shipments, selectedId))
-      if (!fitted.current && shipments.length > 0) {
-        const bounds = new LngLatBounds()
-        shipments.forEach((s) => bounds.extend([s.location.lon, s.location.lat]))
-        instance.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 0 })
-        fitted.current = true
-      }
-    }
-    if (instance.isStyleLoaded()) update()
-    else instance.once('load', update)
+    apply.current()
   }, [shipments, selectedId])
 
   // Marcador arrastrable del envío elegido.
