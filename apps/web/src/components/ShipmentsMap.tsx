@@ -7,6 +7,7 @@ import {
   type MapLayerMouseEvent,
 } from 'maplibre-gl'
 import { useEffect, useRef } from 'react'
+import '../lib/maplibre'
 import type { LatLon, Shipment } from '../lib/api'
 import { exposeMapForTests } from '../lib/e2e'
 import { shipmentPoints } from '../lib/geojson'

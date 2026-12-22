@@ -9,6 +9,7 @@ import {
 } from 'maplibre-gl'
 import type { FeatureCollection, LineString, Point } from 'geojson'
 import { useEffect, useRef } from 'react'
+import '../lib/maplibre'
 import type { PreviewDepot } from '../lib/api'
 import { exposeMapForTests } from '../lib/e2e'
 import type { RouteProps, StopProps } from '../lib/geojson'
