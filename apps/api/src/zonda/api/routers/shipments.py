@@ -21,7 +21,7 @@ from zonda.api.schemas import (
     ShipmentOut,
     TimeWindowSchema,
 )
-from zonda.domain.geocoding import GeocodeQuery, Geocoder, GeocodingError
+from zonda.domain.geocoding import GeocodeQuery, Geocoder, GeocodingError, MatchStatus
 from zonda.domain.models import Location
 from zonda.infrastructure.db.geo import from_point, to_point
 from zonda.infrastructure.db.models import LocationSource, ShipmentRow, ShipmentStatus
@@ -31,7 +31,20 @@ router = APIRouter(prefix="/shipments", tags=["envíos"], dependencies=[Staff])
 DB = Annotated[Session, Depends(get_session)]
 GeocoderDep = Annotated[Geocoder, Depends(get_geocoder)]
 
-NOT_FOUND_MESSAGE = "No encontramos la dirección: revisala o agregá lat y lon"
+MATCH_MESSAGES = {
+    MatchStatus.NOT_FOUND: "No encontramos la dirección: revisala o agregá lat y lon",
+    MatchStatus.AMBIGUOUS: (
+        "Hay más de un lugar con esa dirección: agregá la altura o cargá lat y lon"
+    ),
+    MatchStatus.NO_POSITION: (
+        "La calle existe, pero el mapa no tiene ubicada esa altura: "
+        "revisá la altura o cargá lat y lon"
+    ),
+    MatchStatus.NEEDS_AREA: (
+        "Falta el departamento: agregalo después de una coma "
+        "(por ejemplo «San Martín 1150, Godoy Cruz») o cargá lat y lon"
+    ),
+}
 
 
 def _out(row: ShipmentRow) -> ShipmentOut:
@@ -56,12 +69,13 @@ def _out(row: ShipmentRow) -> ShipmentOut:
     )
 
 
-def _geocode(geocoder: Geocoder, shipments: list[ShipmentIn]) -> list[Location | None]:
-    """Ubica los envíos que no traen coordenadas. Devuelve una ubicación por envío."""
+def _geocode(geocoder: Geocoder, shipments: list[ShipmentIn]) -> list[Location | str]:
+    """Ubica los envíos que no traen coordenadas.
+
+    Devuelve, por envío, su ubicación o el motivo por el que no se pudo ubicar.
+    """
     pending = [i for i, s in enumerate(shipments) if s.location is None]
-    found: list[Location | None] = [
-        s.location.to_domain() if s.location else None for s in shipments
-    ]
+    found: list[Location | str] = [s.location.to_domain() if s.location else "" for s in shipments]
     if not pending:
         return found
     queries = [
@@ -74,8 +88,8 @@ def _geocode(geocoder: Geocoder, shipments: list[ShipmentIn]) -> list[Location |
             status.HTTP_502_BAD_GATEWAY,
             "El servicio de direcciones no responde. Probá en un rato o agregá lat y lon.",
         ) from exc
-    for i, result in zip(pending, results, strict=True):
-        found[i] = result.location if result else None
+    for i, match in zip(pending, results, strict=True):
+        found[i] = match.result.location if match.result else MATCH_MESSAGES[match.status]
     return found
 
 
@@ -113,8 +127,8 @@ def _new_row(body: ShipmentIn, location: Location) -> ShipmentRow:
 def create_shipment(body: ShipmentIn, session: DB, geocoder: GeocoderDep) -> ShipmentOut:
     """Crea un envío. Sin ``location``, la ubica a partir de la dirección."""
     location = _geocode(geocoder, [body])[0]
-    if location is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, NOT_FOUND_MESSAGE)
+    if isinstance(location, str):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, location)
     row = _new_row(body, location)
     session.add(row)
     try:
@@ -175,8 +189,8 @@ async def import_shipments(
     ready: list[tuple[ShipmentIn, Location]] = []
     geocoded = 0
     for (line, shipment), location in zip(candidates, locations, strict=True):
-        if location is None:
-            errors.append(ImportRowError(row=line, field="direccion", message=NOT_FOUND_MESSAGE))
+        if isinstance(location, str):
+            errors.append(ImportRowError(row=line, field="direccion", message=location))
             continue
         if shipment.location is None:
             geocoded += 1

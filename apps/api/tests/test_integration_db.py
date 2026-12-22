@@ -20,7 +20,7 @@ from alembic import command
 from zonda.api.deps import get_geocoder
 from zonda.cli import create_admin
 from zonda.config import get_settings
-from zonda.domain.geocoding import GeocodeQuery, GeocodeResult
+from zonda.domain.geocoding import GeocodeMatch, GeocodeQuery, GeocodeResult
 from zonda.domain.models import Location
 from zonda.infrastructure.db.session import get_engine, get_session, get_sessionmaker
 from zonda.main import create_app
@@ -41,11 +41,11 @@ class FakeGeocoder:
 
     name = "fake"
 
-    def geocode_many(self, queries: list[GeocodeQuery]) -> list[GeocodeResult | None]:
+    def geocode_many(self, queries: list[GeocodeQuery]) -> list[GeocodeMatch]:
         return [
-            GeocodeResult(Location(-32.9, -68.85), q.address.upper())
+            GeocodeMatch.found(GeocodeResult(Location(-32.9, -68.85), q.address.upper()))
             if "Mendoza" in q.address
-            else None
+            else GeocodeMatch.not_found()
             for q in queries
         ]
 

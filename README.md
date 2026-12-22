@@ -87,7 +87,7 @@ Columnas (en cualquier orden, sin importar mayúsculas ni tildes):
 | --- | --- | --- |
 | `referencia` | Sí | `ENV-001` |
 | `destinatario` | Sí | `María Gómez` |
-| `direccion` | Sí | `San Martín 1200, Mendoza` |
+| `direccion` | Sí | `San Martín 1200, Godoy Cruz` (calle, altura y departamento) |
 | `provincia` | No | `Mendoza` (ayuda a ubicar la dirección) |
 | `lat`, `lon` | No | `-32,8895` y `-68,8458` |
 | `peso_kg` | No | `3,5` |
@@ -104,7 +104,13 @@ Acepta separador `;` o `,`, decimales con coma o punto, y archivos guardados por
 Si un envío no trae `lat` y `lon`, Zonda lo ubica a partir de la dirección con
 [Georef](https://www.argentina.gob.ar/georef/normalizacion-de-direcciones), el servicio gratuito
 del Estado argentino para normalizar direcciones. Las coordenadas que da son aproximadas, así que
-esos envíos aparecen en ámbar y con la marca "aproximada". En **Envíos**, al elegir uno se puede
+esos envíos aparecen en ámbar y con la marca "aproximada".
+
+Para que la ubique bien, la dirección tiene que llevar el departamento después de una coma
+(`Belgrano 450, Godoy Cruz`; `Mendoza` o `Capital` para la ciudad). En Mendoza muchas calles se
+repiten de un departamento a otro, así que sin departamento Zonda no adivina y marca el error.
+Tampoco ubica una esquina ("San Martín y Colón") cuando hay más de un cruce posible, ni una calle
+que no existe: en esos casos pide la altura o que se carguen `lat` y `lon`. En **Envíos**, al elegir uno se puede
 arrastrar su punto en el mapa para corregirlo; queda guardado como ubicación manual.
 
 El mapa es [MapLibre](https://maplibre.org) con mapas de [OpenFreeMap](https://openfreemap.org):

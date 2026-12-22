@@ -1,0 +1,1663 @@
+{
+ "_nota": "Respuesta real de Georef grabada el 2026-12-22 para tests",
+ "direcciones": [
+  "Av. San Martín 1150, Mendoza",
+  "Av. Colón 380, Mendoza",
+  "Sarmiento 250, Mendoza",
+  "Av. Emilio Civit 600, Mendoza",
+  "Bandera de los Andes 2500, Guaymallén",
+  "Roque Sáenz Peña 1000, Luján de Cuyo",
+  "Ozamis 800, Maipú",
+  "San Martín esquina Colón, Mendoza",
+  "Sarmineto 250, Mendoza",
+  "Av. España 1200, Cuarta Sección, Mendoza",
+  "Perito Moreno 500, Godoy Cruz",
+  "Calle Inventada 123, Mendoza"
+ ],
+ "pedido": {
+  "direcciones": [
+   {
+    "direccion": "Av. San Martín 1150",
+    "max": 10,
+    "provincia": "Mendoza",
+    "departamento": "Capital"
+   },
+   {
+    "direccion": "Av. Colón 380",
+    "max": 10,
+    "provincia": "Mendoza",
+    "departamento": "Capital"
+   },
+   {
+    "direccion": "Sarmiento 250",
+    "max": 10,
+    "provincia": "Mendoza",
+    "departamento": "Capital"
+   },
+   {
+    "direccion": "Av. Emilio Civit 600",
+    "max": 10,
+    "provincia": "Mendoza",
+    "departamento": "Capital"
+   },
+   {
+    "direccion": "Bandera de los Andes 2500",
+    "max": 10,
+    "provincia": "Mendoza",
+    "departamento": "Guaymallén"
+   },
+   {
+    "direccion": "Roque Sáenz Peña 1000",
+    "max": 10,
+    "provincia": "Mendoza",
+    "departamento": "Luján de Cuyo"
+   },
+   {
+    "direccion": "Ozamis 800",
+    "max": 10,
+    "provincia": "Mendoza",
+    "departamento": "Maipú"
+   },
+   {
+    "direccion": "San Martín esquina Colón",
+    "max": 10,
+    "provincia": "Mendoza",
+    "departamento": "Capital"
+   },
+   {
+    "direccion": "Sarmineto 250",
+    "max": 10,
+    "provincia": "Mendoza",
+    "departamento": "Capital"
+   },
+   {
+    "direccion": "Av. España 1200",
+    "max": 10,
+    "provincia": "Mendoza",
+    "departamento": "Capital"
+   },
+   {
+    "direccion": "Perito Moreno 500",
+    "max": 10,
+    "provincia": "Mendoza",
+    "departamento": "Godoy Cruz"
+   },
+   {
+    "direccion": "Calle Inventada 123",
+    "max": 10,
+    "provincia": "Mendoza",
+    "departamento": "Capital"
+   }
+  ]
+ },
+ "respuesta": {
+  "resultados": [
+   {
+    "cantidad": 7,
+    "direcciones": [
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 1150
+      },
+      "calle": {
+       "categoria": "AV",
+       "id": "500070100000285",
+       "nombre": "AV GRL SAN MARTIN"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50007",
+       "nombre": "Capital"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50007010",
+       "nombre": "Mendoza"
+      },
+      "nomenclatura": "AV GRL SAN MARTIN 1150, Mendoza, Capital, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": -32.890012268,
+       "lon": -68.8392470515
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 1150
+      },
+      "calle": {
+       "categoria": "AV",
+       "id": "500070100080040",
+       "nombre": "AV GRL SAN MARTIN"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50007",
+       "nombre": "Capital"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50007010",
+       "nombre": "Mendoza"
+      },
+      "nomenclatura": "AV GRL SAN MARTIN 1150, Mendoza, Capital, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": null,
+       "lon": null
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 1150
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500070100003050",
+       "nombre": "QUINQUELA MARTIN"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50007",
+       "nombre": "Capital"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50007010",
+       "nombre": "Mendoza"
+      },
+      "nomenclatura": "QUINQUELA MARTIN 1150, Mendoza, Capital, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": null,
+       "lon": null
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 1150
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500070100002450",
+       "nombre": "MARTIN PALERO"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50007",
+       "nombre": "Capital"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50007010",
+       "nombre": "Mendoza"
+      },
+      "nomenclatura": "MARTIN PALERO 1150, Mendoza, Capital, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": null,
+       "lon": null
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 1150
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500070100001825",
+       "nombre": "INFANTA DE SAN MARTIN"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50007",
+       "nombre": "Capital"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50007010",
+       "nombre": "Mendoza"
+      },
+      "nomenclatura": "INFANTA DE SAN MARTIN 1150, Mendoza, Capital, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": null,
+       "lon": null
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 1150
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500070100002442",
+       "nombre": "MARTINEZ DE ROZAS"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50007",
+       "nombre": "Capital"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50007010",
+       "nombre": "Mendoza"
+      },
+      "nomenclatura": "MARTINEZ DE ROZAS 1150, Mendoza, Capital, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": -32.887045119999996,
+       "lon": -68.855388069
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 1150
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500070100003856",
+       "nombre": "GASPAR MARTINEZ"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50007",
+       "nombre": "Capital"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50007010",
+       "nombre": "Mendoza"
+      },
+      "nomenclatura": "GASPAR MARTINEZ 1150, Mendoza, Capital, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": null,
+       "lon": null
+      }
+     }
+    ],
+    "inicio": 0,
+    "parametros": {
+     "departamento": "Capital",
+     "direccion": {
+      "altura": {
+       "unidad": null,
+       "valor": "1150"
+      },
+      "calles": [
+       "Av. San Martín"
+      ],
+      "piso": null,
+      "tipo": "simple"
+     },
+     "max": 10,
+     "provincia": "Mendoza"
+    },
+    "total": 101
+   },
+   {
+    "cantidad": 1,
+    "direcciones": [
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 380
+      },
+      "calle": {
+       "categoria": "AV",
+       "id": "500070100000210",
+       "nombre": "AV COLON"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50007",
+       "nombre": "Capital"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50007010",
+       "nombre": "Mendoza"
+      },
+      "nomenclatura": "AV COLON 380, Mendoza, Capital, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": -32.894022456306125,
+       "lon": -68.84534693894898
+      }
+     }
+    ],
+    "inicio": 0,
+    "parametros": {
+     "departamento": "Capital",
+     "direccion": {
+      "altura": {
+       "unidad": null,
+       "valor": "380"
+      },
+      "calles": [
+       "Av. Colón"
+      ],
+      "piso": null,
+      "tipo": "simple"
+     },
+     "max": 10,
+     "provincia": "Mendoza"
+    },
+    "total": 13
+   },
+   {
+    "cantidad": 2,
+    "direcciones": [
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 250
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500070100003170",
+       "nombre": "SARMIENTO"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50007",
+       "nombre": "Capital"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50007010",
+       "nombre": "Mendoza"
+      },
+      "nomenclatura": "SARMIENTO 250, Mendoza, Capital, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": -32.88997143,
+       "lon": -68.84258689800001
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 250
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500070100003180",
+       "nombre": "SGT CABRAL"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50007",
+       "nombre": "Capital"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50007010",
+       "nombre": "Mendoza"
+      },
+      "nomenclatura": "SGT CABRAL 250, Mendoza, Capital, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": -32.89352336985687,
+       "lon": -68.85414071699616
+      }
+     }
+    ],
+    "inicio": 0,
+    "parametros": {
+     "departamento": "Capital",
+     "direccion": {
+      "altura": {
+       "unidad": null,
+       "valor": "250"
+      },
+      "calles": [
+       "Sarmiento"
+      ],
+      "piso": null,
+      "tipo": "simple"
+     },
+     "max": 10,
+     "provincia": "Mendoza"
+    },
+    "total": 13
+   },
+   {
+    "cantidad": 2,
+    "direcciones": [
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 600
+      },
+      "calle": {
+       "categoria": "AV",
+       "id": "500070100000255",
+       "nombre": "AV E CIVIT"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50007",
+       "nombre": "Capital"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50007010",
+       "nombre": "Mendoza"
+      },
+      "nomenclatura": "AV E CIVIT 600, Mendoza, Capital, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": -32.886954557,
+       "lon": -68.85899131
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 600
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500070100003198",
+       "nombre": "CALLE CANAL CIVIT"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50007",
+       "nombre": "Capital"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50007010",
+       "nombre": "Mendoza"
+      },
+      "nomenclatura": "CALLE CANAL CIVIT 600, Mendoza, Capital, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": null,
+       "lon": null
+      }
+     }
+    ],
+    "inicio": 0,
+    "parametros": {
+     "departamento": "Capital",
+     "direccion": {
+      "altura": {
+       "unidad": null,
+       "valor": "600"
+      },
+      "calles": [
+       "Av. Emilio Civit"
+      ],
+      "piso": null,
+      "tipo": "simple"
+     },
+     "max": 10,
+     "provincia": "Mendoza"
+    },
+    "total": 10
+   },
+   {
+    "cantidad": 5,
+    "direcciones": [
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 2500
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500280200080055",
+       "nombre": "BANDERA DE LOS ANDES"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50028",
+       "nombre": "Guaymallén"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50028020",
+       "nombre": "Guaymallén"
+      },
+      "nomenclatura": "BANDERA DE LOS ANDES 2500, Guaymallén, Guaymallén, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": null,
+       "lon": null
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 2500
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500280200000355",
+       "nombre": "BANDERA DE LOS ANDES"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50028",
+       "nombre": "Guaymallén"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50028020",
+       "nombre": "Guaymallén"
+      },
+      "nomenclatura": "BANDERA DE LOS ANDES 2500, Guaymallén, Guaymallén, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": -32.896836169778226,
+       "lon": -68.80515846227016
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 2500
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500280200004080",
+       "nombre": "EJERCITO DE LOS ANDES"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50028",
+       "nombre": "Guaymallén"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50028020",
+       "nombre": "Guaymallén"
+      },
+      "nomenclatura": "EJERCITO DE LOS ANDES 2500, Guaymallén, Guaymallén, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": null,
+       "lon": null
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 2500
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500280200005075",
+       "nombre": "LATERAL BAND DE LOS ANDES"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50028",
+       "nombre": "Guaymallén"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50028020",
+       "nombre": "Guaymallén"
+      },
+      "nomenclatura": "LATERAL BAND DE LOS ANDES 2500, Guaymallén, Guaymallén, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": null,
+       "lon": null
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 2500
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500280200000212",
+       "nombre": "ANDRES TEJADA"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50028",
+       "nombre": "Guaymallén"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50028020",
+       "nombre": "Guaymallén"
+      },
+      "nomenclatura": "ANDRES TEJADA 2500, Guaymallén, Guaymallén, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": null,
+       "lon": null
+      }
+     }
+    ],
+    "inicio": 0,
+    "parametros": {
+     "departamento": "Guaymallén",
+     "direccion": {
+      "altura": {
+       "unidad": null,
+       "valor": "2500"
+      },
+      "calles": [
+       "Bandera de los Andes"
+      ],
+      "piso": null,
+      "tipo": "simple"
+     },
+     "max": 10,
+     "provincia": "Mendoza"
+    },
+    "total": 147
+   },
+   {
+    "cantidad": 1,
+    "direcciones": [
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 1000
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500630700005170",
+       "nombre": "PRES ROQUE SAENZ PENA"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50063",
+       "nombre": "Luján de Cuyo"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50063070",
+       "nombre": "Las Compuertas"
+      },
+      "nomenclatura": "PRES ROQUE SAENZ PENA 1000, Las Compuertas, Luján de Cuyo, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": -33.035530914,
+       "lon": -68.892475318
+      }
+     }
+    ],
+    "inicio": 0,
+    "parametros": {
+     "departamento": "Luján de Cuyo",
+     "direccion": {
+      "altura": {
+       "unidad": null,
+       "valor": "1000"
+      },
+      "calles": [
+       "Roque Sáenz Peña"
+      ],
+      "piso": null,
+      "tipo": "simple"
+     },
+     "max": 10,
+     "provincia": "Mendoza"
+    },
+    "total": 79
+   },
+   {
+    "cantidad": 5,
+    "direcciones": [
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 800
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500700300002605",
+       "nombre": "J A OZAMIS"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50070",
+       "nombre": "Maipú"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50070030",
+       "nombre": "Cruz de Piedra"
+      },
+      "nomenclatura": "J A OZAMIS 800, Cruz de Piedra, Maipú, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": null,
+       "lon": null
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 800
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500700300003520",
+       "nombre": "J A OZAMIS"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50070",
+       "nombre": "Maipú"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50070030",
+       "nombre": "Cruz de Piedra"
+      },
+      "nomenclatura": "J A OZAMIS 800, Cruz de Piedra, Maipú, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": null,
+       "lon": null
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 800
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500700800002605",
+       "nombre": "J A OZAMIS"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50070",
+       "nombre": "Maipú"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50070080",
+       "nombre": "Russell"
+      },
+      "nomenclatura": "J A OZAMIS 800, Russell, Maipú, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": null,
+       "lon": null
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 800
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500700600003185",
+       "nombre": "J A OZAMIS"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50070",
+       "nombre": "Maipú"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50070060",
+       "nombre": "Maipú"
+      },
+      "nomenclatura": "J A OZAMIS 800, Maipú, Maipú, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": -32.975449379,
+       "lon": -68.788006261
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 800
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500700800003520",
+       "nombre": "J A OZAMIS"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50070",
+       "nombre": "Maipú"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50070080",
+       "nombre": "Russell"
+      },
+      "nomenclatura": "J A OZAMIS 800, Russell, Maipú, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": null,
+       "lon": null
+      }
+     }
+    ],
+    "inicio": 0,
+    "parametros": {
+     "departamento": "Maipú",
+     "direccion": {
+      "altura": {
+       "unidad": null,
+       "valor": "800"
+      },
+      "calles": [
+       "Ozamis"
+      ],
+      "piso": null,
+      "tipo": "simple"
+     },
+     "max": 10,
+     "provincia": "Mendoza"
+    },
+    "total": 74
+   },
+   {
+    "cantidad": 2,
+    "direcciones": [
+     {
+      "altura": {
+       "unidad": null,
+       "valor": null
+      },
+      "calle": {
+       "categoria": "AV",
+       "id": "500070100080040",
+       "nombre": "AV GRL SAN MARTIN"
+      },
+      "calle_cruce_1": {
+       "categoria": "AV",
+       "id": "500070100000210",
+       "nombre": "AV COLON"
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50007",
+       "nombre": "Capital"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50007010",
+       "nombre": "Mendoza"
+      },
+      "nomenclatura": "AV GRL SAN MARTIN (ESQUINA AV COLON), Mendoza, Capital, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": -32.862157115,
+       "lon": -68.832683957
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": null
+      },
+      "calle": {
+       "categoria": "AV",
+       "id": "500070100000285",
+       "nombre": "AV GRL SAN MARTIN"
+      },
+      "calle_cruce_1": {
+       "categoria": "AV",
+       "id": "500070100000210",
+       "nombre": "AV COLON"
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50007",
+       "nombre": "Capital"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50007010",
+       "nombre": "Mendoza"
+      },
+      "nomenclatura": "AV GRL SAN MARTIN (ESQUINA AV COLON), Mendoza, Capital, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": -32.8949394,
+       "lon": -68.840531385
+      }
+     }
+    ],
+    "inicio": 0,
+    "parametros": {
+     "departamento": "Capital",
+     "direccion": {
+      "altura": {
+       "unidad": null,
+       "valor": null
+      },
+      "calles": [
+       "San Martín",
+       "Colón"
+      ],
+      "piso": null,
+      "tipo": "interseccion"
+     },
+     "max": 10,
+     "provincia": "Mendoza"
+    },
+    "total": 2
+   },
+   {
+    "cantidad": 1,
+    "direcciones": [
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 250
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500070100003170",
+       "nombre": "SARMIENTO"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50007",
+       "nombre": "Capital"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50007010",
+       "nombre": "Mendoza"
+      },
+      "nomenclatura": "SARMIENTO 250, Mendoza, Capital, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": -32.88997143,
+       "lon": -68.84258689800001
+      }
+     }
+    ],
+    "inicio": 0,
+    "parametros": {
+     "departamento": "Capital",
+     "direccion": {
+      "altura": {
+       "unidad": null,
+       "valor": "250"
+      },
+      "calles": [
+       "Sarmineto"
+      ],
+      "piso": null,
+      "tipo": "simple"
+     },
+     "max": 10,
+     "provincia": "Mendoza"
+    },
+    "total": 7
+   },
+   {
+    "cantidad": 1,
+    "direcciones": [
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 1200
+      },
+      "calle": {
+       "categoria": "AV",
+       "id": "500070100000260",
+       "nombre": "AV ESPANA"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50007",
+       "nombre": "Capital"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50007010",
+       "nombre": "Mendoza"
+      },
+      "nomenclatura": "AV ESPANA 1200, Mendoza, Capital, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": -32.889025761,
+       "lon": -68.841676956
+      }
+     }
+    ],
+    "inicio": 0,
+    "parametros": {
+     "departamento": "Capital",
+     "direccion": {
+      "altura": {
+       "unidad": null,
+       "valor": "1200"
+      },
+      "calles": [
+       "Av. España"
+      ],
+      "piso": null,
+      "tipo": "simple"
+     },
+     "max": 10,
+     "provincia": "Mendoza"
+    },
+    "total": 43
+   },
+   {
+    "cantidad": 3,
+    "direcciones": [
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 500
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500210100003505",
+       "nombre": "PERITO MORENO"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50021",
+       "nombre": "Godoy Cruz"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50021010",
+       "nombre": "Godoy Cruz"
+      },
+      "nomenclatura": "PERITO MORENO 500, Godoy Cruz, Godoy Cruz, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": -32.93053691643243,
+       "lon": -68.8453014512973
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 500
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500210100003085",
+       "nombre": "MARIANO MORENO"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50021",
+       "nombre": "Godoy Cruz"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50021010",
+       "nombre": "Godoy Cruz"
+      },
+      "nomenclatura": "MARIANO MORENO 500, Godoy Cruz, Godoy Cruz, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": -32.95697255294314,
+       "lon": -68.84707975777759
+      }
+     },
+     {
+      "altura": {
+       "unidad": null,
+       "valor": 500
+      },
+      "calle": {
+       "categoria": "CALLE",
+       "id": "500210100003060",
+       "nombre": "MANUEL MORENO"
+      },
+      "calle_cruce_1": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "calle_cruce_2": {
+       "categoria": null,
+       "id": null,
+       "nombre": null
+      },
+      "departamento": {
+       "id": "50021",
+       "nombre": "Godoy Cruz"
+      },
+      "localidad": {
+       "id": null,
+       "nombre": null
+      },
+      "localidad_censal": {
+       "id": "50021010",
+       "nombre": "Godoy Cruz"
+      },
+      "nomenclatura": "MANUEL MORENO 500, Godoy Cruz, Godoy Cruz, Mendoza",
+      "piso": null,
+      "provincia": {
+       "id": "50",
+       "nombre": "Mendoza"
+      },
+      "ubicacion": {
+       "lat": -32.919411464112464,
+       "lon": -68.84585282176104
+      }
+     }
+    ],
+    "inicio": 0,
+    "parametros": {
+     "departamento": "Godoy Cruz",
+     "direccion": {
+      "altura": {
+       "unidad": null,
+       "valor": "500"
+      },
+      "calles": [
+       "Perito Moreno"
+      ],
+      "piso": null,
+      "tipo": "simple"
+     },
+     "max": 10,
+     "provincia": "Mendoza"
+    },
+    "total": 67
+   },
+   {
+    "cantidad": 0,
+    "direcciones": [],
+    "inicio": 0,
+    "parametros": {
+     "departamento": "Capital",
+     "direccion": {
+      "altura": {
+       "unidad": null,
+       "valor": "123"
+      },
+      "calles": [
+       "Calle Inventada"
+      ],
+      "piso": null,
+      "tipo": "simple"
+     },
+     "max": 10,
+     "provincia": "Mendoza"
+    },
+    "total": 0
+   }
+  ]
+ }
+}
