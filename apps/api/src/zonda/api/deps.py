@@ -9,10 +9,11 @@ from fastapi import Depends
 from zonda.application.planning import PlanRoutes
 from zonda.config import Settings, get_settings
 from zonda.domain.geocoding import Geocoder
-from zonda.domain.ports import RouteOptimizer, TravelMatrixProvider
+from zonda.domain.ports import RouteGeometryProvider, RouteOptimizer, TravelMatrixProvider
 from zonda.infrastructure.geocoding.georef import DisabledGeocoder, GeorefGeocoder
 from zonda.infrastructure.optimization.greedy import GreedyOptimizer
 from zonda.infrastructure.optimization.vroom import VroomOptimizer
+from zonda.infrastructure.routing.geometry import NoGeometry, OsrmGeometryProvider
 from zonda.infrastructure.routing.haversine import HaversineMatrixProvider
 from zonda.infrastructure.routing.osrm import OsrmMatrixProvider
 
@@ -21,6 +22,19 @@ def build_matrix_provider(settings: Settings) -> TravelMatrixProvider:
     if settings.matrix_provider == "osrm":
         return OsrmMatrixProvider(settings.osrm_url)
     return HaversineMatrixProvider()
+
+
+def build_geometry_provider(settings: Settings) -> RouteGeometryProvider:
+    # El recorrido por calles sale del mismo OSRM que calcula los tiempos.
+    if settings.matrix_provider == "osrm":
+        return OsrmGeometryProvider(settings.osrm_url)
+    return NoGeometry()
+
+
+def get_geometry_provider(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> RouteGeometryProvider:
+    return build_geometry_provider(settings)
 
 
 def build_optimizer(settings: Settings) -> RouteOptimizer:

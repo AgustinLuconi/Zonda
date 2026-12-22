@@ -311,6 +311,7 @@ export interface DriverRoute {
   start: string
   end: string
   distance_m: number
+  geometry: [number, number][] | null
   stops: DriverStop[]
 }
 
@@ -375,6 +376,8 @@ export interface SavedRoute {
   stops: SavedStop[]
   /** Problemas de la ruta: se pasa de capacidad, llega tarde a una parada o vuelve tarde. */
   warnings: string[]
+  /** Recorrido por calles como [lon, lat]; null si la API no usa OSRM. */
+  geometry: [number, number][] | null
 }
 
 export interface PlanSummary {

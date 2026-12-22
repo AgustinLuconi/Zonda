@@ -20,7 +20,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from zonda.domain.users import Role
@@ -216,6 +216,8 @@ class PlanRouteRow(Base):
     start_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
     end_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
     load_kg: Mapped[float] = mapped_column(Float, nullable=False)
+    # Recorrido por calles [[lon, lat], ...] para el mapa; vacío si no hay OSRM.
+    geometry: Mapped[list[list[float]] | None] = mapped_column(JSONB)
 
     plan: Mapped[PlanRow] = relationship(back_populates="routes")
     vehicle: Mapped[VehicleRow] = relationship()

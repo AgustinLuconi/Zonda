@@ -191,6 +191,7 @@ class DriverRouteOut(BaseModel):
     start: str
     end: str
     distance_m: int
+    geometry: list[tuple[float, float]] | None = None
     stops: list[DriverStopOut]
 
 
@@ -431,6 +432,9 @@ class SavedRouteOut(BaseModel):
     warnings: list[str] = Field(
         default_factory=list,
         description="Problemas de la ruta: se pasa de capacidad, llega tarde o vuelve tarde",
+    )
+    geometry: list[tuple[float, float]] | None = Field(
+        default=None, description="Recorrido por calles [lon, lat]; null si no hay OSRM"
     )
 
 

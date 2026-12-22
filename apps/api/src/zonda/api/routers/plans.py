@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from zonda.api.auth import CurrentUser, Staff
-from zonda.api.deps import get_planner
+from zonda.api.deps import get_geometry_provider, get_planner
 from zonda.api.schemas import (
     DepotOut,
     LocationSchema,
@@ -30,6 +30,8 @@ from zonda.api.schemas import (
 )
 from zonda.application.planning import PlanRoutes
 from zonda.config import Settings, get_settings
+from zonda.domain import models as dm
+from zonda.domain.ports import RouteGeometryProvider
 from zonda.infrastructure.db.geo import from_point
 from zonda.infrastructure.db.models import (
     DepotRow,
@@ -43,6 +45,7 @@ from zonda.infrastructure.db.models import (
     VehicleRow,
 )
 from zonda.infrastructure.db.repositories import (
+    Geometries,
     load_problem,
     plan_all_shipment_ids,
     plan_shipment_ids,
@@ -54,6 +57,7 @@ from zonda.infrastructure.db.session import get_session
 router = APIRouter(prefix="/plans", tags=["planificación"], dependencies=[Staff])
 
 Planner = Annotated[PlanRoutes, Depends(get_planner)]
+Geometry = Annotated[RouteGeometryProvider, Depends(get_geometry_provider)]
 DB = Annotated[Session, Depends(get_session)]
 
 _WITH_STOPS = (
@@ -85,6 +89,19 @@ def _summary(row: PlanRow) -> PlanSummaryOut:
         created_at=row.created_at,
         confirmed_at=row.confirmed_at,
     )
+
+
+def _geometries(
+    problem: dm.RoutingProblem, plan: dm.Plan, provider: RouteGeometryProvider
+) -> Geometries:
+    """Recorrido por calles de cada ruta: depósito, paradas en orden y vuelta al depósito."""
+    vehicles = {v.id: v for v in problem.vehicles}
+    result: dict[str, list[tuple[float, float]] | None] = {}
+    for route in plan.routes:
+        depot = problem.depot(vehicles[route.vehicle_id].depot_id).location
+        points = [depot, *(s.location for s in route.stops), depot]
+        result[route.vehicle_id] = provider.geometry(points)
+    return result
 
 
 def _route_warnings(route: PlanRouteRow) -> list[str]:
@@ -151,6 +168,7 @@ def _detail(session: Session, row: PlanRow) -> PlanDetailOut:
                 end=seconds_to_clock(r.end_seconds),
                 load_kg=r.load_kg,
                 warnings=_route_warnings(r),
+                geometry=[(lon, lat) for lon, lat in r.geometry] if r.geometry else None,
                 stops=[
                     SavedStopOut(
                         sequence=s.sequence,
@@ -208,6 +226,7 @@ def create_plan(
     session: DB,
     user: CurrentUser,
     settings: Annotated[Settings, Depends(get_settings)],
+    geometry: Geometry,
 ) -> PlanDetailOut:
     """Arma las rutas con lo guardado y las deja como borrador para revisar."""
     has_vehicles = session.scalar(select(func.count()).select_from(VehicleRow))
@@ -228,9 +247,11 @@ def create_plan(
 
     service_date = body.service_date or datetime.now(ZoneInfo(settings.timezone)).date()
     name = body.name or f"Reparto del {service_date:%d/%m/%Y}"
+    plan = planner.execute(problem)
     row = save_plan(
         session,
-        planner.execute(problem),
+        plan,
+        geometries=_geometries(problem, plan, geometry),
         name=name,
         service_date=service_date,
         created_by_id=uuid.UUID(user.id),
@@ -251,7 +272,11 @@ def _require_draft(row: PlanRow) -> None:
 
 @router.put("/{plan_id}/routes", response_model=PlanDetailOut)
 def update_routes(
-    plan_id: uuid.UUID, body: PlanRoutesUpdate, planner: Planner, session: DB
+    plan_id: uuid.UUID,
+    body: PlanRoutesUpdate,
+    planner: Planner,
+    session: DB,
+    geometry: Geometry,
 ) -> PlanDetailOut:
     """Ajuste manual: guarda las rutas en el orden que vienen y recalcula horarios y cargas."""
     row = _get_plan(session, plan_id, lock=True)
@@ -277,13 +302,16 @@ def update_routes(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "Alguno de los vehículos no existe"
         )
     assignment = [(str(r.vehicle_id), [str(s) for s in r.shipment_ids]) for r in body.routes]
-    replace_plan_routes(session, row, planner.evaluate(problem, assignment))
+    plan = planner.evaluate(problem, assignment)
+    replace_plan_routes(session, row, plan, _geometries(problem, plan, geometry))
     session.commit()
     return _detail(session, _get_plan(session, plan_id))
 
 
 @router.post("/{plan_id}/reoptimize", response_model=PlanDetailOut)
-def reoptimize_plan(plan_id: uuid.UUID, planner: Planner, session: DB) -> PlanDetailOut:
+def reoptimize_plan(
+    plan_id: uuid.UUID, planner: Planner, session: DB, geometry: Geometry
+) -> PlanDetailOut:
     """Vuelve a optimizar un borrador con sus mismos envíos y todos los vehículos."""
     row = _get_plan(session, plan_id, lock=True)
     _require_draft(row)
@@ -293,7 +321,8 @@ def reoptimize_plan(plan_id: uuid.UUID, planner: Planner, session: DB) -> PlanDe
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Primero cargá al menos un depósito y un vehículo",
         )
-    replace_plan_routes(session, row, planner.execute(problem))
+    plan = planner.execute(problem)
+    replace_plan_routes(session, row, plan, _geometries(problem, plan, geometry))
     session.commit()
     return _detail(session, _get_plan(session, plan_id))
 
