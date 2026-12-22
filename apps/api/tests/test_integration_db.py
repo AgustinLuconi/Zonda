@@ -461,3 +461,145 @@ def test_geocoding_and_manual_location(client: TestClient, admin: dict[str, str]
     assert found.json()["normalized_address"] == "BELGRANO 10, MENDOZA"
     missing = client.post("/api/geocode", headers=admin, json={"address": "Calle Inventada"})
     assert missing.status_code == 404
+
+
+def test_driver_view(client: TestClient, admin: dict[str, str]) -> None:
+    driver = client.post(
+        "/api/users",
+        headers=admin,
+        json={
+            "email": "ruta.chofer@zonda.test",
+            "full_name": "Chofer Uno",
+            "password": "clave-chofer-segura",
+            "role": "driver",
+        },
+    )
+    assert driver.status_code == 201, driver.text
+    driver_id = driver.json()["id"]
+    me = client.get("/api/auth/me", headers=admin).json()
+
+    depot = client.post(
+        "/api/depots",
+        headers=admin,
+        json={"name": "Depósito chofer", "location": {"lat": -32.8895, "lon": -68.8458}},
+    ).json()
+    vehicles = [
+        client.post(
+            "/api/vehicles",
+            headers=admin,
+            json={"name": f"Moto {i}", "depot_id": depot["id"], "capacity_kg": 50},
+        ).json()
+        for i in (1, 2)
+    ]
+
+    # Solo un usuario chofer, y cada chofer maneja un solo vehículo.
+    not_driver = client.put(
+        f"/api/vehicles/{vehicles[0]['id']}/driver", headers=admin, json={"driver_id": me["id"]}
+    )
+    assert not_driver.status_code == 422
+    assigned = client.put(
+        f"/api/vehicles/{vehicles[0]['id']}/driver", headers=admin, json={"driver_id": driver_id}
+    )
+    assert assigned.status_code == 200, assigned.text
+    assert assigned.json()["driver_id"] == driver_id
+    twice = client.put(
+        f"/api/vehicles/{vehicles[1]['id']}/driver", headers=admin, json={"driver_id": driver_id}
+    )
+    assert twice.status_code == 409
+
+    shipment_ids = []
+    for i, (lat, lon) in enumerate([(-32.8908, -68.8272), (-32.9268, -68.8445)], start=1):
+        created = client.post(
+            "/api/shipments",
+            headers=admin,
+            json={
+                "reference": f"CHOF-{i}",
+                "recipient_name": f"Cliente {i}",
+                "address": f"Calle {i}",
+                "location": {"lat": lat, "lon": lon},
+                "weight_kg": 5,
+                "time_window": {"start": "09:00", "end": "13:00"} if i == 1 else None,
+            },
+        )
+        shipment_ids.append(created.json()["id"])
+
+    headers = login(client, "ruta.chofer@zonda.test", "clave-chofer-segura")
+    day = "2026-12-24"
+    empty = client.get("/api/driver/route", headers=headers, params={"date": day})
+    assert empty.status_code == 200, empty.text
+    assert empty.json()["vehicle_name"] == "Moto 1"
+    assert empty.json()["route"] is None
+
+    plan = client.post(
+        "/api/plans",
+        headers=admin,
+        json={
+            "service_date": day,
+            "vehicle_ids": [vehicles[0]["id"]],
+            "shipment_ids": shipment_ids,
+        },
+    ).json()
+    # Un borrador todavía no le aparece al chofer.
+    assert (
+        client.get("/api/driver/route", headers=headers, params={"date": day}).json()["route"]
+        is None
+    )
+    assert client.post(f"/api/plans/{plan['id']}/confirm", headers=admin).status_code == 200
+
+    route = client.get("/api/driver/route", headers=headers, params={"date": day}).json()["route"]
+    assert route["vehicle_name"] == "Moto 1"
+    assert route["depot_name"] == "Depósito chofer"
+    assert sorted(s["reference"] for s in route["stops"]) == ["CHOF-1", "CHOF-2"]
+    assert [s["sequence"] for s in route["stops"]] == [1, 2]
+    with_window = next(s for s in route["stops"] if s["reference"] == "CHOF-1")
+    assert with_window["time_window"] == {"start": "09:00", "end": "13:00"}
+
+    first, second = route["stops"]
+    delivered = client.post(f"/api/driver/stops/{first['id']}/delivered", headers=headers)
+    assert delivered.status_code == 200, delivered.text
+    assert delivered.json()["status"] == "delivered"
+    failed = client.post(
+        f"/api/driver/stops/{second['id']}/failed",
+        headers=headers,
+        json={"reason": "No había nadie"},
+    )
+    assert failed.json()["status"] == "failed"
+    assert failed.json()["note"] == "No había nadie"
+
+    statuses = {
+        s["reference"]: s["status"] for s in client.get("/api/shipments", headers=admin).json()
+    }
+    assert statuses[first["reference"]] == "delivered"
+    assert statuses[second["reference"]] == "failed"
+    detail = client.get(f"/api/plans/{plan['id']}", headers=admin).json()
+    assert {s["status"] for s in detail["routes"][0]["stops"]} == {"delivered", "failed"}
+
+    # Con paradas hechas, el plan ya no se anula.
+    assert client.post(f"/api/plans/{plan['id']}/cancel", headers=admin).status_code == 409
+
+    # Deshacer vuelve la parada a pendiente y el envío a planificado.
+    reset = client.post(f"/api/driver/stops/{second['id']}/reset", headers=headers)
+    assert reset.json()["status"] == "pending"
+    statuses = {
+        s["reference"]: s["status"] for s in client.get("/api/shipments", headers=admin).json()
+    }
+    assert statuses[second["reference"]] == "planned"
+
+    # Cada uno ve lo suyo: el chofer no planifica y el despacho no usa la vista del chofer.
+    assert client.get("/api/plans", headers=headers).status_code == 403
+    assert client.get("/api/driver/route", headers=admin).status_code == 403
+
+    # Otro chofer no puede marcar paradas ajenas.
+    client.post(
+        "/api/users",
+        headers=admin,
+        json={
+            "email": "ruta.chofer2@zonda.test",
+            "full_name": "Chofer Dos",
+            "password": "clave-chofer-segura",
+            "role": "driver",
+        },
+    )
+    other = login(client, "ruta.chofer2@zonda.test", "clave-chofer-segura")
+    stolen = client.post(f"/api/driver/stops/{first['id']}/reset", headers=other)
+    assert stolen.status_code == 404

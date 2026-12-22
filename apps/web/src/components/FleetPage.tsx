@@ -1,6 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
-import { createDepot, createVehicle, geocode, listDepots, listVehicles, type LatLon } from '../lib/api'
+import {
+  createDepot,
+  createVehicle,
+  geocode,
+  listDepots,
+  listUsers,
+  listVehicles,
+  setVehicleDriver,
+  type LatLon,
+} from '../lib/api'
 import { parseCoordinate } from '../lib/coords'
 import { formatKg } from '../lib/format'
 
@@ -169,8 +178,17 @@ function VehicleForm({ depots }: { depots: { id: string; name: string }[] }) {
 
 /** Depósitos y vehículos. Todos los ven; solo un administrador los carga. */
 export function FleetPage({ canEdit }: { canEdit: boolean }) {
+  const queryClient = useQueryClient()
   const depots = useQuery({ queryKey: ['depots'], queryFn: listDepots })
   const vehicles = useQuery({ queryKey: ['vehicles'], queryFn: listVehicles })
+  // La lista de usuarios es solo para administradores: los demás ven la flota sin choferes.
+  const users = useQuery({ queryKey: ['users'], queryFn: listUsers, enabled: canEdit })
+  const drivers = (users.data ?? []).filter((u) => u.role === 'driver' && u.is_active)
+  const assign = useMutation({
+    mutationFn: ({ vehicleId, driverId }: { vehicleId: string; driverId: string | null }) =>
+      setVehicleDriver(vehicleId, driverId),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ['vehicles'] }),
+  })
   const depotName = (id: string) => depots.data?.find((d) => d.id === id)?.name ?? '—'
 
   return (
@@ -202,9 +220,32 @@ export function FleetPage({ canEdit }: { canEdit: boolean }) {
               <span className="block text-xs text-stone-500">
                 {formatKg(v.capacity_kg)} · {depotName(v.depot_id)} · {v.shift.start} a {v.shift.end}
               </span>
+              {canEdit && (
+                <label className="mt-2 flex items-center gap-2 text-xs text-stone-500">
+                  Chofer
+                  <select
+                    aria-label={`Chofer de ${v.name}`}
+                    disabled={assign.isPending}
+                    value={v.driver_id ?? ''}
+                    onChange={(e) => assign.mutate({ vehicleId: v.id, driverId: e.target.value || null })}
+                    className="rounded border border-stone-300 bg-white px-1 py-0.5 text-xs text-stone-700"
+                  >
+                    <option value="">Sin chofer</option>
+                    {drivers.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.full_name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </li>
           ))}
         </ul>
+        <ErrorText error={assign.error} />
+        {canEdit && drivers.length === 0 && users.isSuccess && (
+          <p className="text-xs text-stone-500">Para asignar choferes, primero creá usuarios con rol Chofer en Usuarios.</p>
+        )}
         {canEdit && <VehicleForm depots={depots.data ?? []} />}
       </section>
     </div>

@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
-import type { LatLon, Plan, PlanDetail, PreviewDepot, PreviewShipment, Shipment } from './api'
+import type { DriverRoute, LatLon, Plan, PlanDetail, PreviewDepot, PreviewShipment, Shipment } from './api'
 import { UNASSIGNED_COLOR, routeColor } from './format'
 
 const coord = (p: LatLon): [number, number] => [p.lon, p.lat]
@@ -125,5 +125,42 @@ export function savedStopPoints(plan: PlanDetail): FeatureCollection<Point, Stop
         geometry: { type: 'Point' as const, coordinates: coord(stop.location) },
       })),
     ),
+  }
+}
+
+const STOP_STATUS_COLORS = { pending: '#0f766e', delivered: '#9ca3af', failed: '#be123c' } as const
+
+/** La ruta del chofer: del depósito por cada parada en orden y de vuelta al depósito. */
+export function driverRouteLine(route: DriverRoute | null): FeatureCollection<LineString, RouteProps> {
+  if (!route || route.stops.length === 0) return { type: 'FeatureCollection', features: [] }
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: { vehicle_id: route.vehicle_name, color: routeColor(1) },
+        geometry: {
+          type: 'LineString',
+          coordinates: [coord(route.depot), ...route.stops.map((s) => coord(s.location)), coord(route.depot)],
+        },
+      },
+    ],
+  }
+}
+
+/** Paradas del chofer numeradas; en gris las entregadas y en rojo las que no se pudieron entregar. */
+export function driverStopPoints(route: DriverRoute | null): FeatureCollection<Point, StopProps> {
+  return {
+    type: 'FeatureCollection',
+    features: (route?.stops ?? []).map((stop) => ({
+      type: 'Feature' as const,
+      properties: {
+        shipment_id: stop.reference,
+        color: STOP_STATUS_COLORS[stop.status],
+        label: String(stop.sequence),
+        assigned: true,
+      },
+      geometry: { type: 'Point' as const, coordinates: coord(stop.location) },
+    })),
   }
 }

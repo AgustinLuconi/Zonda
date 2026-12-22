@@ -189,3 +189,49 @@ test('carga la flota, arma un plan, lo dibuja en el mapa y lo confirma', async (
   await expect(page.getByRole('region', { name: 'Planes guardados' }).getByText('Confirmado')).toBeVisible()
   await page.screenshot({ path: path.join(SHOTS, '4-plan-confirmado.png') })
 })
+
+test('el chofer ve su ruta del día y marca las entregas', async ({ page }) => {
+  const driverEmail = 'chofer.e2e@zonda.test'
+  const driverPassword = `${PASSWORD}-chofer`
+
+  await page.getByRole('button', { name: 'Usuarios' }).click()
+  const form = page.getByRole('form', { name: 'Nuevo usuario' })
+  await form.getByLabel('Nombre y apellido').fill('Chofer de Prueba')
+  await form.getByLabel('Email').fill(driverEmail)
+  await form.getByLabel('Rol').selectOption({ label: 'Chofer' })
+  await form.getByLabel(/Contraseña inicial/).fill(driverPassword)
+  await form.getByRole('button', { name: 'Crear usuario' }).click()
+  await expect(page.getByRole('region', { name: 'Usuarios' }).getByText('Chofer de Prueba')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Flota' }).click()
+  await page.getByLabel('Chofer de Camioneta 1').selectOption({ label: 'Chofer de Prueba' })
+  await expect(page.getByLabel('Chofer de Camioneta 1')).toHaveValue(/.+/)
+
+  await page.getByRole('button', { name: 'Salir' }).click()
+  await page.getByLabel('Email').fill(driverEmail)
+  await page.getByLabel('Contraseña').fill(driverPassword)
+  await page.getByRole('button', { name: 'Ingresar' }).click()
+
+  const route = page.getByRole('region', { name: 'Tu ruta' })
+  await expect(route.getByText('Tu ruta de hoy')).toBeVisible()
+  await expect(route.getByText('0 de 5 paradas hechas')).toBeVisible()
+  await waitForMapIdle(page, 'routes')
+  await expect.poll(() => renderedIds(page, 'routes', 'stops', 'shipment_id').then((ids) => ids.length)).toBe(5)
+
+  const first = route.getByRole('listitem', { name: /^Parada 1:/ })
+  await expect(first.getByRole('link', { name: 'Cómo llegar' })).toHaveAttribute('href', /google\.com\/maps\/dir/)
+  await first.getByRole('button', { name: 'Entregado' }).click()
+  await expect(first.getByText('Entregado', { exact: true })).toBeVisible()
+
+  const second = route.getByRole('listitem', { name: /^Parada 2:/ })
+  await second.getByRole('button', { name: 'No se pudo entregar' }).click()
+  await second.getByRole('textbox').fill('No había nadie')
+  await second.getByRole('button', { name: 'Guardar' }).click()
+  await expect(second.getByText('Motivo: No había nadie')).toBeVisible()
+  await expect(route.getByText('2 de 5 paradas hechas')).toBeVisible()
+  await page.screenshot({ path: path.join(SHOTS, '5-vista-del-chofer.png') })
+
+  // Al volver a entrar, lo marcado sigue guardado.
+  await page.reload()
+  await expect(route.getByText('2 de 5 paradas hechas')).toBeVisible()
+})

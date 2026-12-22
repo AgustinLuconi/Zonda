@@ -74,6 +74,10 @@ class VehicleRow(TimestampMixin, Base):
     shift_start: Mapped[int] = mapped_column(Integer, nullable=False, default=8 * 3600)
     shift_end: Mapped[int] = mapped_column(Integer, nullable=False, default=18 * 3600)
     skills: Mapped[list[str]] = mapped_column(ARRAY(String(40)), nullable=False, default=list)
+    # Chofer que maneja este vehículo: ve sus paradas en la vista del chofer.
+    driver_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), unique=True
+    )
 
     depot: Mapped[DepotRow] = relationship(back_populates="vehicles")
 
@@ -222,6 +226,13 @@ class PlanRouteRow(Base):
     )
 
 
+class StopStatus(enum.StrEnum):
+    PENDING = "pending"
+    DELIVERED = "delivered"
+    FAILED = "failed"
+    """El chofer pasó pero no pudo entregar (no había nadie, dirección mal, etc.)."""
+
+
 class PlanStopRow(Base):
     __tablename__ = "plan_stops"
     __table_args__ = (UniqueConstraint("route_id", "sequence", name="uq_plan_stops_sequence"),)
@@ -236,6 +247,14 @@ class PlanStopRow(Base):
     )
     arrival_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
     load_after_kg: Mapped[float] = mapped_column(Float, nullable=False)
+    status: Mapped[StopStatus] = mapped_column(
+        Enum(StopStatus, name="stop_status", values_callable=lambda e: [m.value for m in e]),
+        nullable=False,
+        default=StopStatus.PENDING,
+        server_default=StopStatus.PENDING.value,
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str | None] = mapped_column(String(255))
 
     route: Mapped[PlanRouteRow] = relationship(back_populates="stops")
     shipment: Mapped[ShipmentRow] = relationship()

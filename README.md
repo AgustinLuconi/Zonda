@@ -67,6 +67,9 @@ Con la demo de 24 envíos, VROOM recorre unos 81 km contra 114 km del optimizado
 | GET, DELETE | `/api/plans/{id}` | Un plan con sus rutas y paradas; DELETE descarta un borrador |
 | PUT | `/api/plans/{id}/routes` | Ajuste manual de un borrador: rutas en orden; recalcula horarios |
 | POST | `/api/plans/{id}/reoptimize` | Vuelve a optimizar un borrador con sus mismos envíos |
+| PUT | `/api/vehicles/{id}/driver` | Asigna el chofer de un vehículo (solo administradores) |
+| GET | `/api/driver/route` | El chofer: su ruta confirmada del día con las paradas en orden |
+| POST | `/api/driver/stops/{id}/delivered`, `/failed`, `/reset` | El chofer marca cada parada |
 | POST | `/api/plans/{id}/confirm` | Confirma el plan: sus envíos pasan a "planificado" |
 | POST | `/api/plans/{id}/cancel` | Anula un plan confirmado: sus envíos vuelven a "pendiente" |
 
@@ -81,6 +84,15 @@ cargas y distancias sin volver a optimizar, y la ruta avisa si se pasa de capaci
 tarde a una parada o si vuelve después del fin de la jornada. **Optimizar de nuevo** reparte
 otra vez los envíos del borrador entre todos los vehículos. Al confirmarlo, sus envíos pasan
 a "planificado" y ya no entran en otro plan; si se anula, vuelven a "pendiente".
+
+## Vista del chofer
+
+Un administrador crea al chofer en **Usuarios** (rol Chofer) y en **Flota** le asigna su
+vehículo. Cuando el chofer entra, ve la ruta confirmada de ese día para su vehículo: las paradas
+en orden con la hora estimada, el horario en que recibe cada cliente, un botón **Cómo llegar**
+que abre la navegación en Google Maps, y los botones **Entregado** y **No se pudo entregar** (con
+el motivo). Lo que marca cambia el estado del envío en el panel y se puede deshacer. Un plan con
+paradas ya marcadas no se puede anular.
 
 ## Pruebas
 
@@ -153,6 +165,7 @@ se puede sumar otro proveedor más adelante.
 - [x] Guardar planes, rutas y paradas; confirmar y anular
 - [x] Ajuste manual de un plan (mover paradas entre rutas) y recálculo
 - [ ] Optimización en segundo plano (Redis + cola de trabajos) y avisos por WebSocket
-- [ ] Vista del chofer: paradas, navegación y prueba de entrega con foto
+- [x] Vista del chofer: paradas del día, navegación y entregado o no entregado
+- [ ] Prueba de entrega con foto o firma
 - [ ] Geometría de rutas por calles en el mapa
 - [ ] App del chofer en Flutter con GPS en vivo

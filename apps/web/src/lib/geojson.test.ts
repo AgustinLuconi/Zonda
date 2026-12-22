@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { Plan, PlanDetail, Shipment } from './api'
+import type { DriverRoute, Plan, PlanDetail, Shipment } from './api'
 import { demoRequest, demoShipments } from './demo'
 import { UNASSIGNED_COLOR, routeColor } from './format'
 import {
   APPROXIMATE_COLOR,
   CONFIRMED_COLOR,
+  driverRouteLine,
+  driverStopPoints,
   routeLines,
   savedRouteLines,
   savedStopPoints,
@@ -131,6 +133,8 @@ describe('planes guardados', () => {
             location: { lat: -32.9, lon: -68.85 },
             arrival: '08:10',
             load_after_kg: 3,
+            status: 'pending',
+            note: null,
           },
           {
             sequence: 2,
@@ -141,6 +145,8 @@ describe('planes guardados', () => {
             location: { lat: -32.91, lon: -68.86 },
             arrival: '08:20',
             load_after_kg: 0,
+            status: 'pending',
+            note: null,
           },
         ],
       },
@@ -159,5 +165,41 @@ describe('planes guardados', () => {
 
   it('las paradas llevan su número de orden', () => {
     expect(savedStopPoints(plan).features.map((f) => f.properties.label)).toEqual(['1', '2'])
+  })
+})
+
+describe('vista del chofer', () => {
+  const route: DriverRoute = {
+    plan_name: 'Reparto',
+    vehicle_name: 'Moto',
+    depot: { lat: -32.89, lon: -68.84 },
+    depot_name: 'Centro',
+    start: '08:00',
+    end: '10:00',
+    distance_m: 5000,
+    stops: (['delivered', 'pending'] as const).map((status, i) => ({
+      id: `s${i}`,
+      sequence: i + 1,
+      reference: `R${i}`,
+      recipient_name: 'Ana',
+      address: 'Calle',
+      location: { lat: -32.9 - i / 100, lon: -68.85 },
+      arrival: '08:10',
+      time_window: null,
+      weight_kg: 1,
+      status,
+      note: null,
+    })),
+  }
+
+  it('dibuja la ruta desde y hasta el depósito', () => {
+    expect(driverRouteLine(route).features[0].geometry.coordinates).toHaveLength(4)
+    expect(driverRouteLine(null).features).toEqual([])
+  })
+
+  it('pinta las paradas hechas de otro color que las pendientes', () => {
+    const [done, pending] = driverStopPoints(route).features
+    expect(done.properties.color).not.toBe(pending.properties.color)
+    expect(pending.properties.label).toBe('2')
   })
 })

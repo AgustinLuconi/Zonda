@@ -39,6 +39,7 @@ from zonda.infrastructure.db.models import (
     PlanStopRow,
     ShipmentRow,
     ShipmentStatus,
+    StopStatus,
     VehicleRow,
 )
 from zonda.infrastructure.db.repositories import (
@@ -160,6 +161,8 @@ def _detail(session: Session, row: PlanRow) -> PlanDetailOut:
                         location=LocationSchema.from_domain(from_point(s.shipment.location)),
                         arrival=seconds_to_clock(s.arrival_seconds),
                         load_after_kg=s.load_after_kg,
+                        status=s.status.value,
+                        note=s.note,
                     )
                     for s in r.stops
                 ],
@@ -329,6 +332,13 @@ def cancel_plan(plan_id: uuid.UUID, session: DB) -> PlanDetailOut:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "Solo se anula un plan confirmado; un borrador se descarta",
+        )
+    done = [s for r in row.routes for s in r.stops if s.status is not StopStatus.PENDING]
+    if done:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"No se puede anular: el chofer ya marcó {len(done)} parada(s) como entregadas "
+            "o no entregadas",
         )
     shipments = session.scalars(
         select(ShipmentRow)

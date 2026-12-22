@@ -16,11 +16,13 @@ from zonda.api.schemas import (
     DepotOut,
     LocationSchema,
     TimeWindowSchema,
+    VehicleDriverUpdate,
     VehicleIn,
     VehicleOut,
 )
+from zonda.domain.users import Role
 from zonda.infrastructure.db.geo import from_point, to_point
-from zonda.infrastructure.db.models import DepotRow, VehicleRow
+from zonda.infrastructure.db.models import DepotRow, UserRow, VehicleRow
 from zonda.infrastructure.db.session import get_session
 
 # Leer la flota: administradores y despachantes. Modificarla: solo administradores.
@@ -46,6 +48,7 @@ def _vehicle_out(row: VehicleRow) -> VehicleOut:
         capacity_kg=row.capacity_kg,
         shift=TimeWindowSchema.from_seconds(row.shift_start, row.shift_end),
         skills=list(row.skills),
+        driver_id=row.driver_id,
     )
 
 
@@ -156,3 +159,26 @@ def delete_vehicle(vehicle_id: uuid.UUID, session: DB) -> None:
             status.HTTP_409_CONFLICT,
             "El vehículo está en planes guardados: borrá esos planes antes",
         ) from exc
+
+
+@router.put("/vehicles/{vehicle_id}/driver", response_model=VehicleOut, dependencies=[AdminOnly])
+def set_vehicle_driver(vehicle_id: uuid.UUID, body: VehicleDriverUpdate, session: DB) -> VehicleOut:
+    """Asigna el chofer de un vehículo. Cada chofer maneja un solo vehículo."""
+    row = _get_or_404(session, VehicleRow, vehicle_id, "Vehículo")
+    if body.driver_id is not None:
+        driver = session.get(UserRow, body.driver_id)
+        if driver is None or driver.role is not Role.DRIVER:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "Ese usuario no es un chofer"
+            )
+        other = session.scalars(
+            select(VehicleRow).where(
+                VehicleRow.driver_id == body.driver_id, VehicleRow.id != vehicle_id
+            )
+        ).first()
+        if other is not None:
+            raise HTTPException(status.HTTP_409_CONFLICT, f"Ese chofer ya maneja {other.name}")
+    row.driver_id = body.driver_id
+    session.commit()
+    session.refresh(row)
+    return _vehicle_out(row)
