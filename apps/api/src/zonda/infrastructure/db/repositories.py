@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date
 
 from sqlalchemy import select
@@ -87,7 +87,11 @@ def load_problem(
     )
 
 
-def _route_rows(plan: dm.Plan) -> list[PlanRouteRow]:
+Geometries = Mapping[str, list[tuple[float, float]] | None]
+"""Recorrido por calles de cada ruta, por id de vehículo."""
+
+
+def _route_rows(plan: dm.Plan, geometries: Geometries) -> list[PlanRouteRow]:
     return [
         PlanRouteRow(
             position=position,
@@ -97,6 +101,7 @@ def _route_rows(plan: dm.Plan) -> list[PlanRouteRow]:
             start_seconds=route.start_seconds,
             end_seconds=route.end_seconds,
             load_kg=route.load_kg,
+            geometry=_geometry_json(geometries.get(route.vehicle_id)),
             stops=[
                 PlanStopRow(
                     sequence=sequence,
@@ -111,10 +116,15 @@ def _route_rows(plan: dm.Plan) -> list[PlanRouteRow]:
     ]
 
 
+def _geometry_json(coords: list[tuple[float, float]] | None) -> list[list[float]] | None:
+    return [[lon, lat] for lon, lat in coords] if coords else None
+
+
 def save_plan(
     session: Session,
     plan: dm.Plan,
     *,
+    geometries: Geometries,
     name: str,
     service_date: date,
     created_by_id: uuid.UUID | None,
@@ -129,18 +139,20 @@ def save_plan(
         total_duration_s=plan.total_duration_s,
         unassigned_ids=[uuid.UUID(i) for i in plan.unassigned],
         created_by_id=created_by_id,
-        routes=_route_rows(plan),
+        routes=_route_rows(plan, geometries),
     )
     session.add(row)
     session.flush()
     return row
 
 
-def replace_plan_routes(session: Session, row: PlanRow, plan: dm.Plan) -> None:
+def replace_plan_routes(
+    session: Session, row: PlanRow, plan: dm.Plan, geometries: Geometries
+) -> None:
     """Reemplaza las rutas de un borrador por las de ``plan`` (ajuste manual o re-optimización)."""
     row.routes.clear()
     session.flush()  # borra las rutas viejas antes de insertar las nuevas en las mismas posiciones
-    row.routes.extend(_route_rows(plan))
+    row.routes.extend(_route_rows(plan, geometries))
     row.engine = plan.engine
     row.total_distance_m = plan.total_distance_m
     row.total_duration_s = plan.total_duration_s

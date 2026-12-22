@@ -45,6 +45,7 @@ cd apps/web && npm install && npm run dev   # panel en http://localhost:5173
 Sin Docker para la API: `cd apps/api && uv sync && uv run alembic upgrade head && uv run uvicorn zonda.main:app --reload`.
 
 Para usar calles reales y el optimizador VROOM, seguí [infra/osrm/README.md](infra/osrm/README.md).
+Con OSRM activo, el mapa dibuja cada ruta por las calles; sin OSRM une las paradas en línea recta.
 Con la demo de 24 envíos, VROOM recorre unos 81 km contra 114 km del optimizador simple.
 
 ## API
@@ -167,5 +168,5 @@ se puede sumar otro proveedor más adelante.
 - [ ] Optimización en segundo plano (Redis + cola de trabajos) y avisos por WebSocket
 - [x] Vista del chofer: paradas del día, navegación y entregado o no entregado
 - [ ] Prueba de entrega con foto o firma
-- [ ] Geometría de rutas por calles en el mapa
+- [x] Geometría de rutas por calles en el mapa (con OSRM)
 - [ ] App del chofer en Flutter con GPS en vivo

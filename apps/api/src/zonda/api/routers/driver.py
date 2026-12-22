@@ -108,6 +108,7 @@ def my_route(
             start=seconds_to_clock(route.start_seconds),
             end=seconds_to_clock(route.end_seconds),
             distance_m=route.distance_m,
+            geometry=[(lon, lat) for lon, lat in route.geometry] if route.geometry else None,
             stops=[_stop_out(s) for s in route.stops],
         ),
     )

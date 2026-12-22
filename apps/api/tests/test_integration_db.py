@@ -17,7 +17,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from alembic import command
-from zonda.api.deps import get_geocoder
+from zonda.api.deps import get_geocoder, get_geometry_provider
 from zonda.cli import create_admin
 from zonda.config import get_settings
 from zonda.domain.geocoding import GeocodeMatch, GeocodeQuery, GeocodeResult
@@ -241,6 +241,7 @@ def test_full_flow(client: TestClient, admin: dict[str, str]) -> None:
     assert (body["route_count"], body["stop_count"], body["unassigned_count"]) == (1, 1, 1)
     route = body["routes"][0]
     assert route["vehicle_name"] == "Camioneta 1"
+    assert route["geometry"] is None  # sin OSRM el mapa une las paradas en línea recta
     stop = route["stops"][0]
     assert stop["sequence"] == 1
     assert stop["reference"].startswith("ENV-")
@@ -603,3 +604,54 @@ def test_driver_view(client: TestClient, admin: dict[str, str]) -> None:
     other = login(client, "ruta.chofer2@zonda.test", "clave-chofer-segura")
     stolen = client.post(f"/api/driver/stops/{first['id']}/reset", headers=other)
     assert stolen.status_code == 404
+
+
+def test_plan_saves_street_geometry(client: TestClient, admin: dict[str, str]) -> None:
+    class FakeStreets:
+        name = "fake"
+
+        def geometry(self, points: list[Location]) -> list[tuple[float, float]]:
+            # Un punto intermedio entre cada par, como haría un recorrido por calles.
+            coords: list[tuple[float, float]] = []
+            for a, b in zip(points, points[1:], strict=False):
+                coords += [(a.lon, a.lat), ((a.lon + b.lon) / 2, (a.lat + b.lat) / 2)]
+            return [*coords, (points[-1].lon, points[-1].lat)]
+
+    app = client.app
+    app.dependency_overrides[get_geometry_provider] = FakeStreets  # type: ignore[attr-defined]
+    try:
+        depot = client.post(
+            "/api/depots",
+            headers=admin,
+            json={"name": "Depósito calles", "location": {"lat": -32.88, "lon": -68.84}},
+        ).json()
+        vehicle = client.post(
+            "/api/vehicles",
+            headers=admin,
+            json={"name": "Furgón calles", "depot_id": depot["id"], "capacity_kg": 100},
+        ).json()
+        shipment = client.post(
+            "/api/shipments",
+            headers=admin,
+            json={
+                "reference": "CALLE-1",
+                "recipient_name": "Cliente",
+                "address": "Calle 1",
+                "location": {"lat": -32.9, "lon": -68.86},
+            },
+        ).json()
+        plan = client.post(
+            "/api/plans",
+            headers=admin,
+            json={"vehicle_ids": [vehicle["id"]], "shipment_ids": [shipment["id"]]},
+        ).json()
+        geometry = plan["routes"][0]["geometry"]
+        # Depósito, punto medio, parada, punto medio, depósito.
+        assert len(geometry) == 5
+        assert geometry[0] == [-68.84, -32.88]
+        assert geometry[2] == [-68.86, -32.9]
+        reread = client.get(f"/api/plans/{plan['id']}", headers=admin).json()
+        assert reread["routes"][0]["geometry"] == geometry
+        client.delete(f"/api/plans/{plan['id']}", headers=admin)
+    finally:
+        del app.dependency_overrides[get_geometry_provider]  # type: ignore[attr-defined]

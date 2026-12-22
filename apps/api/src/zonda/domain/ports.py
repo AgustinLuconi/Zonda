@@ -30,3 +30,13 @@ class RouteOptimizer(Protocol):
 
 class RoutingError(RuntimeError):
     """Falló el motor de ruteo u optimización."""
+
+
+class RouteGeometryProvider(Protocol):
+    """Dibuja el recorrido por calles que une puntos en orden, para mostrarlo en el mapa."""
+
+    name: str
+
+    def geometry(self, points: Sequence[Location]) -> list[tuple[float, float]] | None:
+        """Coordenadas (lon, lat) del recorrido, o None si no hay geometría por calles."""
+        ...

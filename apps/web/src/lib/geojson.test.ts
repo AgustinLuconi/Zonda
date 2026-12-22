@@ -123,6 +123,7 @@ describe('planes guardados', () => {
         end: '09:00',
         load_kg: 5,
         warnings: [],
+        geometry: null,
         stops: [
           {
             sequence: 1,
@@ -163,6 +164,16 @@ describe('planes guardados', () => {
     ])
   })
 
+  it('usa el recorrido por calles cuando la API lo manda', () => {
+    const streets: [number, number][] = [
+      [-68.84, -32.89],
+      [-68.845, -32.895],
+      [-68.85, -32.9],
+    ]
+    const withStreets = { ...plan, routes: [{ ...plan.routes[0], geometry: streets }] }
+    expect(savedRouteLines(withStreets).features[0].geometry.coordinates).toEqual(streets)
+  })
+
   it('las paradas llevan su número de orden', () => {
     expect(savedStopPoints(plan).features.map((f) => f.properties.label)).toEqual(['1', '2'])
   })
@@ -177,6 +188,7 @@ describe('vista del chofer', () => {
     start: '08:00',
     end: '10:00',
     distance_m: 5000,
+    geometry: null,
     stops: (['delivered', 'pending'] as const).map((status, i) => ({
       id: `s${i}`,
       sequence: i + 1,
@@ -194,6 +206,11 @@ describe('vista del chofer', () => {
 
   it('dibuja la ruta desde y hasta el depósito', () => {
     expect(driverRouteLine(route).features[0].geometry.coordinates).toHaveLength(4)
+    const streets: [number, number][] = [
+      [-68.84, -32.89],
+      [-68.86, -32.92],
+    ]
+    expect(driverRouteLine({ ...route, geometry: streets }).features[0].geometry.coordinates).toEqual(streets)
     expect(driverRouteLine(null).features).toEqual([])
   })
 

@@ -11,7 +11,7 @@ export interface RouteProps {
 
 /**
  * Una línea por ruta: depósito, paradas en orden y vuelta al depósito.
- * Por ahora es en línea recta; con OSRM se puede pedir la geometría real por calles.
+ * En línea recta: es la demo, que no pasa por la API.
  */
 export function routeLines(plan: Plan, depot: PreviewDepot): FeatureCollection<LineString, RouteProps> {
   return {
@@ -96,7 +96,9 @@ export function savedRouteLines(plan: PlanDetail): FeatureCollection<LineString,
     features: plan.routes.flatMap((route, i) => {
       const depot = depots.get(route.depot_id)
       const stops = route.stops.map((s) => coord(s.location))
-      const coordinates = depot ? [coord(depot.location), ...stops, coord(depot.location)] : stops
+      const straight = depot ? [coord(depot.location), ...stops, coord(depot.location)] : stops
+      // Con OSRM la API manda el recorrido por calles; si no, se unen las paradas en línea recta.
+      const coordinates = route.geometry && route.geometry.length > 1 ? route.geometry : straight
       if (coordinates.length < 2) return []
       return [
         {
@@ -141,7 +143,10 @@ export function driverRouteLine(route: DriverRoute | null): FeatureCollection<Li
         properties: { vehicle_id: route.vehicle_name, color: routeColor(1) },
         geometry: {
           type: 'LineString',
-          coordinates: [coord(route.depot), ...route.stops.map((s) => coord(s.location)), coord(route.depot)],
+          coordinates:
+            route.geometry && route.geometry.length > 1
+              ? route.geometry
+              : [coord(route.depot), ...route.stops.map((s) => coord(s.location)), coord(route.depot)],
         },
       },
     ],
