@@ -259,7 +259,7 @@ export function PlansPage() {
                 <li key={route.id} className="rounded-lg border border-stone-200 p-3">
                   <div className="flex items-center gap-2">
                     <span className="h-3 w-3 rounded-full" style={{ backgroundColor: routeColor(i) }} />
-                    <span className="font-medium text-stone-900">{route.vehicle_name}</span>
+                    <h3 className="font-medium text-stone-900">{route.vehicle_name}</h3>
                     <span className="ml-auto text-xs text-stone-500">
                       {route.start} a {route.end}
                     </span>
