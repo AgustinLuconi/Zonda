@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from zonda import __version__
-from zonda.api.routers import auth, fleet, geocoding, plans, shipments, users
+from zonda.api.routers import auth, driver, fleet, geocoding, plans, shipments, users
 from zonda.config import get_settings
 from zonda.domain.ports import RoutingError
 
@@ -46,6 +46,7 @@ def create_app() -> FastAPI:
     for router in (
         auth.router,
         users.router,
+        driver.router,
         fleet.router,
         shipments.router,
         geocoding.router,

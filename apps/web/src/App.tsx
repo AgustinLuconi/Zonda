@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useAuth } from './auth/AuthContext'
 import { canEditFleet, canPlan } from './auth/roles'
+import { DriverPage } from './components/DriverPage'
 import { FleetPage } from './components/FleetPage'
 import { LoginPage } from './components/LoginPage'
 import { PlanSidebar } from './components/PlanSidebar'
@@ -9,6 +10,7 @@ import { PlansPage } from './components/PlansPage'
 import { RouteMap } from './components/RouteMap'
 import { ShipmentsPage } from './components/ShipmentsPage'
 import { UserBar } from './components/UserBar'
+import { UsersPage } from './components/UsersPage'
 import type { User } from './lib/api'
 import { previewPlan } from './lib/api'
 import { demoRequest } from './lib/demo'
@@ -45,12 +47,13 @@ function Planner() {
   )
 }
 
-type View = 'shipments' | 'plans' | 'fleet' | 'demo'
+type View = 'shipments' | 'plans' | 'fleet' | 'users' | 'demo'
 
 const VIEWS: { id: View; label: string }[] = [
   { id: 'shipments', label: 'Envíos' },
   { id: 'plans', label: 'Planes' },
   { id: 'fleet', label: 'Flota' },
+  { id: 'users', label: 'Usuarios' },
   { id: 'demo', label: 'Demo' },
 ]
 
@@ -59,7 +62,7 @@ function StaffArea({ user }: { user: User }) {
   return (
     <>
       <nav className="flex gap-1 border-b border-stone-200 bg-white px-4" aria-label="Secciones">
-        {VIEWS.map((v) => (
+        {VIEWS.filter((v) => v.id !== 'users' || canEditFleet(user.role)).map((v) => (
           <button
             key={v.id}
             type="button"
@@ -76,6 +79,7 @@ function StaffArea({ user }: { user: User }) {
       {view === 'shipments' && <ShipmentsPage />}
       {view === 'plans' && <PlansPage />}
       {view === 'fleet' && <FleetPage canEdit={canEditFleet(user.role)} />}
+      {view === 'users' && <UsersPage me={user} />}
       {view === 'demo' && <Planner />}
     </>
   )
@@ -95,7 +99,7 @@ export default function App() {
       {canPlan(user.role) ? (
         <StaffArea user={user} />
       ) : (
-        <p className="p-6 text-stone-600">La vista del chofer con sus paradas del día llega en el próximo paso.</p>
+        <DriverPage />
       )}
     </div>
   )

@@ -226,10 +226,11 @@ export interface Vehicle {
   capacity_kg: number
   shift: TimeWindow
   skills: string[]
+  driver_id: string | null
 }
 
 export type DepotInput = Omit<Depot, 'id'>
-export type VehicleInput = Omit<Vehicle, 'id' | 'skills'> & { skills?: string[] }
+export type VehicleInput = Omit<Vehicle, 'id' | 'skills' | 'driver_id'> & { skills?: string[] }
 
 export function listDepots(): Promise<Depot[]> {
   return request<Depot[]>('/api/depots')
@@ -245,6 +246,94 @@ export function listVehicles(): Promise<Vehicle[]> {
 
 export function createVehicle(body: VehicleInput): Promise<Vehicle> {
   return postJson<Vehicle>('/api/vehicles', body)
+}
+
+/** Asigna el chofer de un vehículo (null para sacarlo). */
+export function setVehicleDriver(vehicleId: string, driverId: string | null): Promise<Vehicle> {
+  return request<Vehicle>(`/api/vehicles/${encodeURIComponent(vehicleId)}/driver`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ driver_id: driverId }),
+  })
+}
+
+// ---------- Usuarios (solo administradores) ----------
+
+export interface UserInput {
+  email: string
+  full_name: string
+  role: Role
+  password: string
+}
+
+export function listUsers(): Promise<User[]> {
+  return request<User[]>('/api/users')
+}
+
+export function createUser(body: UserInput): Promise<User> {
+  return postJson<User>('/api/users', body)
+}
+
+export function updateUser(
+  id: string,
+  body: Partial<Pick<User, 'full_name' | 'role' | 'is_active'>> & { password?: string },
+): Promise<User> {
+  return request<User>(`/api/users/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+// ---------- Vista del chofer ----------
+
+export type StopStatus = 'pending' | 'delivered' | 'failed'
+
+export interface DriverStop {
+  id: string
+  sequence: number
+  reference: string
+  recipient_name: string
+  address: string
+  location: LatLon
+  arrival: string
+  time_window: TimeWindow | null
+  weight_kg: number
+  status: StopStatus
+  note: string | null
+}
+
+export interface DriverRoute {
+  plan_name: string
+  vehicle_name: string
+  depot: LatLon
+  depot_name: string
+  start: string
+  end: string
+  distance_m: number
+  stops: DriverStop[]
+}
+
+export interface DriverDay {
+  service_date: string
+  vehicle_name: string | null
+  route: DriverRoute | null
+}
+
+export function myRoute(date?: string): Promise<DriverDay> {
+  return request<DriverDay>(`/api/driver/route${date ? `?date=${date}` : ''}`)
+}
+
+export function markDelivered(stopId: string): Promise<DriverStop> {
+  return postJson<DriverStop>(`/api/driver/stops/${encodeURIComponent(stopId)}/delivered`, {})
+}
+
+export function markFailed(stopId: string, reason: string): Promise<DriverStop> {
+  return postJson<DriverStop>(`/api/driver/stops/${encodeURIComponent(stopId)}/failed`, { reason })
+}
+
+export function resetStop(stopId: string): Promise<DriverStop> {
+  return postJson<DriverStop>(`/api/driver/stops/${encodeURIComponent(stopId)}/reset`, {})
 }
 
 export interface GeocodeResult {
@@ -269,6 +358,8 @@ export interface SavedStop {
   location: LatLon
   arrival: string
   load_after_kg: number
+  status: StopStatus
+  note: string | null
 }
 
 export interface SavedRoute {

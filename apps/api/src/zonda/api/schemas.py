@@ -155,6 +155,53 @@ class VehicleIn(BaseModel):
 
 class VehicleOut(VehicleIn):
     id: uuid.UUID
+    driver_id: uuid.UUID | None = None
+
+
+class VehicleDriverUpdate(BaseModel):
+    """Chofer del vehículo; null para dejarlo sin chofer."""
+
+    driver_id: uuid.UUID | None
+
+
+# ---------- Vista del chofer ----------
+
+StopStatusName = Literal["pending", "delivered", "failed"]
+
+
+class DriverStopOut(BaseModel):
+    id: uuid.UUID
+    sequence: int
+    reference: str
+    recipient_name: str
+    address: str
+    location: LocationSchema
+    arrival: str
+    time_window: TimeWindowSchema | None
+    weight_kg: float
+    status: StopStatusName
+    note: str | None
+
+
+class DriverRouteOut(BaseModel):
+    plan_name: str
+    vehicle_name: str
+    depot: LocationSchema
+    depot_name: str
+    start: str
+    end: str
+    distance_m: int
+    stops: list[DriverStopOut]
+
+
+class DriverDayOut(BaseModel):
+    service_date: date
+    vehicle_name: str | None = Field(description="Vehículo asignado al chofer, si tiene")
+    route: DriverRouteOut | None = Field(description="Ruta confirmada de ese día, si hay")
+
+
+class StopFailIn(BaseModel):
+    reason: Annotated[str, Field(min_length=1, max_length=255)]
 
 
 # ---------- Envíos ----------
@@ -366,6 +413,8 @@ class SavedStopOut(BaseModel):
     location: LocationSchema
     arrival: str
     load_after_kg: float
+    status: StopStatusName = "pending"
+    note: str | None = None
 
 
 class SavedRouteOut(BaseModel):
