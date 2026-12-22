@@ -160,6 +160,8 @@ export interface Shipment {
   recipient_name: string
   address: string
   location: LatLon
+  /** file: vino con coordenadas; geocoded: ubicada por la dirección (aproximada); manual: corregida a mano. */
+  location_source: 'file' | 'geocoded' | 'manual'
   weight_kg: number
   service_seconds: number
   time_window: TimeWindow | null
@@ -179,6 +181,7 @@ export interface ImportResult {
   total_rows: number
   valid_rows: number
   created: number
+  geocoded: number
   errors: ImportRowError[]
 }
 
@@ -196,4 +199,12 @@ export function importShipments(file: File, dryRun: boolean): Promise<ImportResu
 export async function downloadTemplate(): Promise<Blob> {
   const response = await send('/api/shipments/import/template')
   return response.blob()
+}
+
+export function updateShipmentLocation(id: string, location: LatLon): Promise<Shipment> {
+  return request<Shipment>(`/api/shipments/${encodeURIComponent(id)}/location`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ location }),
+  })
 }

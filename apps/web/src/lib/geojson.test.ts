@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { Plan } from './api'
+import type { Plan, Shipment } from './api'
 import { demoRequest, demoShipments } from './demo'
 import { UNASSIGNED_COLOR, routeColor } from './format'
-import { routeLines, stopPoints } from './geojson'
+import { APPROXIMATE_COLOR, CONFIRMED_COLOR, routeLines, shipmentPoints, stopPoints } from './geojson'
 
 const request = demoRequest()
 const depot = request.depots[0]
@@ -57,5 +57,30 @@ describe('demo', () => {
   it('siempre genera los mismos envíos', () => {
     expect(demoShipments(3)).toEqual(demoShipments(3))
     expect(request.shipments).toHaveLength(24)
+  })
+})
+
+describe('shipmentPoints', () => {
+  const shipment = (id: string, source: Shipment['location_source']): Shipment => ({
+    id,
+    reference: id,
+    recipient_name: 'x',
+    address: 'x',
+    location: { lat: -32.9, lon: -68.8 },
+    location_source: source,
+    weight_kg: 1,
+    service_seconds: 300,
+    time_window: null,
+    required_skills: [],
+    priority: 0,
+    status: 'pending',
+  })
+
+  it('pinta en ámbar las ubicaciones aproximadas y marca la elegida', () => {
+    const points = shipmentPoints([shipment('a', 'geocoded'), shipment('b', 'manual')], 'b').features
+    expect(points[0].properties.color).toBe(APPROXIMATE_COLOR)
+    expect(points[1].properties.color).toBe(CONFIRMED_COLOR)
+    expect(points[1].properties.selected).toBe(true)
+    expect(points[0].geometry.coordinates).toEqual([-68.8, -32.9])
   })
 })

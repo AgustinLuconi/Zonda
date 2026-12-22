@@ -60,6 +60,8 @@ Con la demo de 24 envíos, VROOM recorre unos 81 km contra 114 km del optimizado
 | GET, POST | `/api/shipments` | Envíos (ubicación, peso, ventana horaria) |
 | POST | `/api/shipments/import` | Carga envíos desde un CSV (`dry_run=true` solo valida) |
 | GET | `/api/shipments/import/template` | Planilla CSV de ejemplo |
+| PUT | `/api/shipments/{id}/location` | Corrige la ubicación de un envío |
+| POST | `/api/geocode` | Busca una dirección y devuelve sus coordenadas |
 | POST | `/api/plans/preview` | Planifica con datos enviados en el pedido, sin guardar |
 | POST | `/api/plans` | Planifica con los vehículos y envíos pendientes guardados |
 
@@ -85,8 +87,9 @@ Columnas (en cualquier orden, sin importar mayúsculas ni tildes):
 | --- | --- | --- |
 | `referencia` | Sí | `ENV-001` |
 | `destinatario` | Sí | `María Gómez` |
-| `direccion` | Sí | `San Martín 1200, Mendoza` |
-| `lat`, `lon` | Sí, por ahora | `-32,8895` y `-68,8458` |
+| `direccion` | Sí | `San Martín 1200, Godoy Cruz` (calle, altura y departamento) |
+| `provincia` | No | `Mendoza` (ayuda a ubicar la dirección) |
+| `lat`, `lon` | No | `-32,8895` y `-68,8458` |
 | `peso_kg` | No | `3,5` |
 | `servicio_min` | No | `5` (minutos en la parada) |
 | `desde`, `hasta` | No, pero van juntas | `09:00` y `13:00` |
@@ -96,12 +99,30 @@ Columnas (en cualquier orden, sin importar mayúsculas ni tildes):
 Acepta separador `;` o `,`, decimales con coma o punto, y archivos guardados por Excel
 (UTF-8 o Windows-1252). Hasta 5000 envíos y 2 MB por archivo.
 
+## Ubicación de las direcciones
+
+Si un envío no trae `lat` y `lon`, Zonda lo ubica a partir de la dirección con
+[Georef](https://www.argentina.gob.ar/georef/normalizacion-de-direcciones), el servicio gratuito
+del Estado argentino para normalizar direcciones. Las coordenadas que da son aproximadas, así que
+esos envíos aparecen en ámbar y con la marca "aproximada".
+
+Para que la ubique bien, la dirección tiene que llevar el departamento después de una coma
+(`Belgrano 450, Godoy Cruz`; `Mendoza` o `Capital` para la ciudad). En Mendoza muchas calles se
+repiten de un departamento a otro, así que sin departamento Zonda no adivina y marca el error.
+Tampoco ubica una esquina ("San Martín y Colón") cuando hay más de un cruce posible, ni una calle
+que no existe: en esos casos pide la altura o que se carguen `lat` y `lon`. En **Envíos**, al elegir uno se puede
+arrastrar su punto en el mapa para corregirlo; queda guardado como ubicación manual.
+
+El mapa es [MapLibre](https://maplibre.org) con mapas de [OpenFreeMap](https://openfreemap.org):
+libre, sin clave y sin costo. La geocodificación está detrás de una interfaz (`Geocoder`), así que
+se puede sumar otro proveedor más adelante.
+
 ## Hoja de ruta
 
 - [x] Base: modelos, migraciones, planificación con VROOM/OSRM, mapa con demo, CI
 - [x] Login con roles (administrador, despachante, chofer) con JWT
 - [x] Carga de envíos por CSV
-- [ ] Geocodificación de direcciones y ajuste de la ubicación en el mapa
+- [x] Geocodificación de direcciones con Georef y ajuste de la ubicación en el mapa
 - [ ] Guardar planes, rutas y paradas; ajuste manual y recálculo
 - [ ] Optimización en segundo plano (Redis + cola de trabajos) y avisos por WebSocket
 - [ ] Vista del chofer: paradas, navegación y prueba de entrega con foto

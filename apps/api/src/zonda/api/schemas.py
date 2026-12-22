@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -163,7 +163,12 @@ class ShipmentIn(BaseModel):
     reference: Annotated[str, Field(min_length=1, max_length=60)]
     recipient_name: Annotated[str, Field(min_length=1, max_length=120)]
     address: Annotated[str, Field(min_length=1, max_length=255)]
-    location: LocationSchema
+    location: LocationSchema | None = Field(
+        default=None, description="Si falta, se busca a partir de la dirección"
+    )
+    province: Annotated[str | None, Field(max_length=60)] = Field(
+        default=None, description="Ayuda a ubicar la dirección; no se guarda"
+    )
     weight_kg: Annotated[float, Field(ge=0, le=30_000)] = 0
     service_seconds: Annotated[int, Field(ge=0, le=4 * 3600)] = 300
     time_window: TimeWindowSchema | None = None
@@ -171,9 +176,33 @@ class ShipmentIn(BaseModel):
     priority: Annotated[int, Field(ge=0, le=100)] = 0
 
 
-class ShipmentOut(ShipmentIn):
+class ShipmentOut(BaseModel):
     id: uuid.UUID
+    reference: str
+    recipient_name: str
+    address: str
+    location: LocationSchema
+    location_source: Literal["file", "geocoded", "manual"]
+    weight_kg: float
+    service_seconds: int
+    time_window: TimeWindowSchema | None
+    required_skills: list[str]
+    priority: int
     status: str
+
+
+class LocationUpdate(BaseModel):
+    location: LocationSchema
+
+
+class GeocodeIn(BaseModel):
+    address: Annotated[str, Field(min_length=3, max_length=255)]
+    province: Annotated[str | None, Field(max_length=60)] = None
+
+
+class GeocodeOut(BaseModel):
+    location: LocationSchema
+    normalized_address: str
 
 
 class ImportRowError(BaseModel):
@@ -187,6 +216,7 @@ class ImportResult(BaseModel):
     total_rows: int
     valid_rows: int
     created: int
+    geocoded: int = Field(description="Envíos ubicados a partir de la dirección")
     errors: list[ImportRowError]
 
 

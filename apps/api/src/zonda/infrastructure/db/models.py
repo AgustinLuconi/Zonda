@@ -84,6 +84,15 @@ class ShipmentStatus(enum.StrEnum):
     CANCELLED = "cancelled"
 
 
+class LocationSource(enum.StrEnum):
+    FILE = "file"
+    """Coordenadas que vinieron en la planilla o en el pedido."""
+    GEOCODED = "geocoded"
+    """Calculadas a partir de la dirección: aproximadas, conviene revisarlas."""
+    MANUAL = "manual"
+    """Ajustadas a mano en el mapa."""
+
+
 class ShipmentRow(TimestampMixin, Base):
     __tablename__ = "shipments"
     __table_args__ = (
@@ -100,6 +109,16 @@ class ShipmentRow(TimestampMixin, Base):
     recipient_name: Mapped[str] = mapped_column(String(120), nullable=False)
     address: Mapped[str] = mapped_column(String(255), nullable=False)
     location: Mapped[object] = mapped_column(POINT, nullable=False)
+    location_source: Mapped[LocationSource] = mapped_column(
+        Enum(
+            LocationSource,
+            name="location_source",
+            values_callable=lambda e: [m.value for m in e],
+        ),
+        nullable=False,
+        default=LocationSource.FILE,
+        server_default=LocationSource.FILE.value,
+    )
     weight_kg: Mapped[float] = mapped_column(Float, nullable=False, default=0)
     service_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
     window_start: Mapped[int | None] = mapped_column(Integer)

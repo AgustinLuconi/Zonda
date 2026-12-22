@@ -5,7 +5,7 @@ import { ImportSummary } from './ImportSummary'
 
 afterEach(cleanup)
 
-const base: ImportResult = { dry_run: true, total_rows: 3, valid_rows: 3, created: 0, errors: [] }
+const base: ImportResult = { dry_run: true, total_rows: 3, valid_rows: 3, created: 0, geocoded: 0, errors: [] }
 
 function show(result: ImportResult, onConfirm = vi.fn()) {
   render(
@@ -30,5 +30,12 @@ describe('ImportSummary', () => {
   it('confirma lo que se cargó', () => {
     show({ ...base, dry_run: false, created: 3 })
     expect(screen.getByRole('status').textContent).toBe('Se cargaron 3 envíos de envios.csv.')
+  })
+})
+
+describe('ImportSummary con direcciones ubicadas', () => {
+  it('avisa cuántas hay que revisar', () => {
+    show({ ...base, geocoded: 2 })
+    expect(screen.getByText(/2 se ubicaron a partir de la dirección/)).toBeTruthy()
   })
 })

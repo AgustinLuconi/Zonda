@@ -22,6 +22,12 @@ class Settings(BaseSettings):
     optimizer: Literal["greedy", "vroom"] = "greedy"
     vroom_url: str = "http://localhost:3000"
 
+    # Geocodificación de direcciones: "georef" (Estado argentino, gratis) o "none".
+    geocoder: Literal["georef", "none"] = "georef"
+    georef_url: str = "https://apis.datos.gob.ar/georef/api/v2.0"
+    # Provincia que se usa cuando la dirección no la dice. Vacío para buscar en todo el país.
+    default_province: str | None = "Mendoza"
+
     cors_origins: list[str] = ["http://localhost:5173"]
 
     environment: Literal["development", "test", "production"] = "development"

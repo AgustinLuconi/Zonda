@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
-import type { LatLon, Plan, PreviewDepot, PreviewShipment } from './api'
+import type { LatLon, Plan, PreviewDepot, PreviewShipment, Shipment } from './api'
 import { UNASSIGNED_COLOR, routeColor } from './format'
 
 const coord = (p: LatLon): [number, number] => [p.lon, p.lat]
@@ -56,4 +56,34 @@ export function stopPoints(shipments: PreviewShipment[], plan: Plan | null): Fea
     }
   })
   return { type: 'FeatureCollection', features }
+}
+
+export const APPROXIMATE_COLOR = '#d97706'
+export const CONFIRMED_COLOR = '#0f766e'
+
+export interface ShipmentPointProps {
+  id: string
+  reference: string
+  color: string
+  selected: boolean
+}
+
+/** Envíos cargados: en ámbar los ubicados por la dirección (aproximados), en verde el resto. */
+export function shipmentPoints(
+  shipments: Shipment[],
+  selectedId: string | null,
+): FeatureCollection<Point, ShipmentPointProps> {
+  return {
+    type: 'FeatureCollection',
+    features: shipments.map((s) => ({
+      type: 'Feature',
+      properties: {
+        id: s.id,
+        reference: s.reference,
+        color: s.location_source === 'geocoded' ? APPROXIMATE_COLOR : CONFIRMED_COLOR,
+        selected: s.id === selectedId,
+      },
+      geometry: { type: 'Point', coordinates: coord(s.location) },
+    })),
+  }
 }

@@ -39,13 +39,16 @@ COLUMNS: dict[str, str] = {
     "hasta": "window_end",
     "prioridad": "priority",
     "habilidades": "required_skills",
+    "provincia": "province",
 }
 REQUIRED = ("reference", "recipient_name", "address")
 
+# lat y lon son opcionales: si faltan, la dirección se ubica con Georef.
 TEMPLATE = (
-    "referencia;destinatario;direccion;lat;lon;peso_kg;servicio_min;desde;hasta;prioridad;habilidades\n"
-    "ENV-001;María Gómez;San Martín 1200, Mendoza;-32,8895;-68,8458;3,5;5;09:00;13:00;0;\n"
-    "ENV-002;Kiosco El Sol;Belgrano 450, Godoy Cruz;-32,9268;-68,8445;12;10;;;10;refrigerado\n"
+    "referencia;destinatario;direccion;provincia;lat;lon;peso_kg;servicio_min;desde;hasta;"
+    "prioridad;habilidades\n"
+    "ENV-001;María Gómez;San Martín 1200, Mendoza;Mendoza;-32,8895;-68,8458;3,5;5;09:00;13:00;0;\n"
+    "ENV-002;Kiosco El Sol;Belgrano 450, Godoy Cruz;Mendoza;;;12;10;;;10;refrigerado\n"
 )
 
 
@@ -97,6 +100,7 @@ FIELD_LABELS = {
     "recipient_name": "destinatario",
     "address": "direccion",
     "location": "lat/lon",
+    "province": "provincia",
     "weight_kg": "peso_kg",
     "service_seconds": "servicio_min",
     "time_window": "desde/hasta",
@@ -128,14 +132,12 @@ def parse_shipments_csv(content: bytes) -> ParseResult:
         key = COLUMNS.get(_normalize_header(header or ""))
         if key and key not in mapping.values():
             mapping[header] = key
-    missing = [c for c in (*REQUIRED, "lat", "lon") if c not in mapping.values()]
+    missing = [c for c in REQUIRED if c not in mapping.values()]
     if missing:
         labels = {
             "reference": "referencia",
             "recipient_name": "destinatario",
             "address": "direccion",
-            "lat": "lat",
-            "lon": "lon",
         }
         raise CsvFormatError("Faltan columnas: " + ", ".join(labels[m] for m in missing))
 
@@ -185,8 +187,8 @@ def _row_errors(row: int, values: dict[str, str]) -> list[RowError]:
     ):
         if not values.get(key):
             errors.append(RowError(row, label, "Falta el dato"))
-    if not values.get("lat") or not values.get("lon"):
-        errors.append(RowError(row, "lat/lon", "Falta la ubicación"))
+    if bool(values.get("lat")) != bool(values.get("lon")):
+        errors.append(RowError(row, "lat/lon", "Completá lat y lon, o dejá las dos vacías"))
     for key, label in (
         ("lat", "lat"),
         ("lon", "lon"),
@@ -209,8 +211,11 @@ def _to_shipment(values: dict[str, str]) -> ShipmentIn:
         "reference": values["reference"],
         "recipient_name": values["recipient_name"],
         "address": values["address"],
-        "location": {"lat": _number(values["lat"]), "lon": _number(values["lon"])},
     }
+    if values.get("lat") and values.get("lon"):
+        data["location"] = {"lat": _number(values["lat"]), "lon": _number(values["lon"])}
+    if values.get("province"):
+        data["province"] = values["province"]
     if values.get("weight_kg"):
         data["weight_kg"] = _number(values["weight_kg"])
     if values.get("service_minutes"):

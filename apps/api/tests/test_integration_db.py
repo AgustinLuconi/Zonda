@@ -17,8 +17,11 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from alembic import command
+from zonda.api.deps import get_geocoder
 from zonda.cli import create_admin
 from zonda.config import get_settings
+from zonda.domain.geocoding import GeocodeMatch, GeocodeQuery, GeocodeResult
+from zonda.domain.models import Location
 from zonda.infrastructure.db.session import get_engine, get_session, get_sessionmaker
 from zonda.main import create_app
 
@@ -31,6 +34,20 @@ pytestmark = [
 API_DIR = Path(__file__).resolve().parents[1]
 ADMIN_EMAIL = "admin@zonda.test"
 ADMIN_PASSWORD = "clave-admin-segura"
+
+
+class FakeGeocoder:
+    """Encuentra solo las direcciones que dicen "Mendoza"."""
+
+    name = "fake"
+
+    def geocode_many(self, queries: list[GeocodeQuery]) -> list[GeocodeMatch]:
+        return [
+            GeocodeMatch.found(GeocodeResult(Location(-32.9, -68.85), q.address.upper()))
+            if "Mendoza" in q.address
+            else GeocodeMatch.not_found()
+            for q in queries
+        ]
 
 
 def _clear_caches() -> None:
@@ -62,6 +79,7 @@ def client() -> Iterator[TestClient]:
 
     app = create_app()
     app.dependency_overrides[get_session] = override
+    app.dependency_overrides[get_geocoder] = FakeGeocoder
     with TestClient(app) as test_client:
         yield test_client
 
@@ -245,6 +263,7 @@ def test_csv_import(client: TestClient, admin: dict[str, str]) -> None:
         "total_rows": 2,
         "valid_rows": 2,
         "created": 0,
+        "geocoded": 0,
         "errors": [],
     }
     assert client.get("/api/shipments", headers=admin, params={"status": "pending"}).json()
@@ -271,3 +290,56 @@ def test_csv_import(client: TestClient, admin: dict[str, str]) -> None:
 
     template = client.get("/api/shipments/import/template", headers=admin)
     assert template.headers["content-type"].startswith("text/csv")
+
+
+def test_geocoding_and_manual_location(client: TestClient, admin: dict[str, str]) -> None:
+    text = (
+        "referencia;destinatario;direccion\n"
+        "GEO-1;Ana;San Martín 1200, Mendoza\n"
+        "GEO-2;Beto;Calle Inventada 1\n"
+    )
+    preview = _upload(client, admin, text, dry_run=True).json()
+    assert preview["geocoded"] == 1
+    assert preview["errors"] == [
+        {
+            "row": 3,
+            "field": "direccion",
+            "message": "No encontramos la dirección: revisala o agregá lat y lon",
+        }
+    ]
+
+    ok = _upload(client, admin, text.splitlines()[0] + "\n" + text.splitlines()[1] + "\n", False)
+    assert ok.json()["created"] == 1
+    shipment = next(
+        s for s in client.get("/api/shipments", headers=admin).json() if s["reference"] == "GEO-1"
+    )
+    assert shipment["location_source"] == "geocoded"
+
+    moved = client.put(
+        f"/api/shipments/{shipment['id']}/location",
+        headers=admin,
+        json={"location": {"lat": -32.88, "lon": -68.84}},
+    )
+    assert moved.status_code == 200
+    assert moved.json()["location"] == {"lat": -32.88, "lon": -68.84}
+    assert moved.json()["location_source"] == "manual"
+
+    # Alta suelta sin coordenadas.
+    single = client.post(
+        "/api/shipments",
+        headers=admin,
+        json={"reference": "GEO-3", "recipient_name": "Ceci", "address": "Las Heras 5, Mendoza"},
+    )
+    assert single.status_code == 201
+    assert single.json()["location_source"] == "geocoded"
+    unknown = client.post(
+        "/api/shipments",
+        headers=admin,
+        json={"reference": "GEO-4", "recipient_name": "Dani", "address": "Calle Inventada 2"},
+    )
+    assert unknown.status_code == 422
+
+    found = client.post("/api/geocode", headers=admin, json={"address": "Belgrano 10, Mendoza"})
+    assert found.json()["normalized_address"] == "BELGRANO 10, MENDOZA"
+    missing = client.post("/api/geocode", headers=admin, json={"address": "Calle Inventada"})
+    assert missing.status_code == 404

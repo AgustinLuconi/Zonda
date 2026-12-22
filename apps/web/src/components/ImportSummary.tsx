@@ -60,6 +60,8 @@ export function ImportSummary({ result, fileName, importing, onConfirm, onCancel
     <section className="flex flex-wrap items-center gap-3 rounded-lg border border-zonda-100 bg-zonda-50 p-4 text-sm">
       <p className="text-stone-800">
         {fileName}: {result.valid_rows} envíos listos para cargar, sin errores.
+        {result.geocoded > 0 &&
+          ` ${result.geocoded} se ubicaron a partir de la dirección; revisalos en el mapa después de cargar.`}
       </p>
       <div className="ml-auto flex gap-2">
         <button type="button" onClick={onCancel} className="rounded-md border border-stone-300 px-3 py-1.5">
