@@ -149,7 +149,7 @@ test('carga la flota, arma un plan, lo dibuja en el mapa y lo confirma', async (
 
   const detail = page.getByRole('region', { name: 'Detalle del plan' })
   await expect(detail.getByText('Borrador')).toBeVisible()
-  await expect(detail.getByText('Camioneta 1')).toBeVisible()
+  await expect(detail.getByRole('heading', { name: 'Camioneta 1' })).toBeVisible()
   await expect(detail.getByText(/5 paradas/)).toBeVisible()
 
   // El mapa dibuja la ruta y las 5 paradas numeradas.
@@ -159,7 +159,9 @@ test('carga la flota, arma un plan, lo dibuja en el mapa y lo confirma', async (
   await page.screenshot({ path: path.join(SHOTS, '3-plan-en-el-mapa.png') })
 
   // Ajuste manual: sacar una parada de la ruta, volver a asignarla (queda última) y subirla.
-  const routeCard = detail.getByRole('listitem').filter({ hasText: 'Camioneta 1' }).first()
+  const routeCard = detail
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { name: 'Camioneta 1' }) })
   await detail.getByLabel('Mover E2E-01').selectOption({ label: 'Sin asignar' })
   await expect(detail.getByRole('region', { name: 'Sin asignar' })).toContainText('E2E-01')
   await expect(detail.getByText(/4 paradas/)).toBeVisible()
