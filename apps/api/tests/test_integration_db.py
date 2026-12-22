@@ -601,9 +601,7 @@ def test_driver_view(client: TestClient, admin: dict[str, str]) -> None:
     done = next(s for s in detail["routes"][0]["stops"] if s["status"] == "delivered")
     assert done["received_by"] == "Portero Juan"
     assert done["id"] == first["id"]
-    staff_photo = client.get(
-        f"/api/plans/{plan['id']}/stops/{done['id']}/signature", headers=admin
-    )
+    staff_photo = client.get(f"/api/plans/{plan['id']}/stops/{done['id']}/signature", headers=admin)
     assert staff_photo.status_code == 200
     assert staff_photo.content == png
     missing = client.get(f"/api/plans/{plan['id']}/stops/{second['id']}/photo", headers=admin)
