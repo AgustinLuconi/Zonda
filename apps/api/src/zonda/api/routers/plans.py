@@ -1,20 +1,59 @@
+"""Planificación: vista previa sin guardar, y planes guardados con sus rutas y paradas."""
+
 from __future__ import annotations
 
+import uuid
+from datetime import UTC, datetime
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, selectinload
 
-from zonda.api.auth import Staff
+from zonda.api.auth import CurrentUser, Staff
 from zonda.api.deps import get_planner
-from zonda.api.schemas import PlanOut, PlanPreviewIn, PlanRequest
+from zonda.api.schemas import (
+    DepotOut,
+    LocationSchema,
+    PlanCreate,
+    PlanDetailOut,
+    PlanOut,
+    PlanPreviewIn,
+    PlanStatusName,
+    PlanSummaryOut,
+    SavedRouteOut,
+    SavedStopOut,
+    UnassignedOut,
+    seconds_to_clock,
+)
 from zonda.application.planning import PlanRoutes
-from zonda.infrastructure.db.repositories import load_problem
+from zonda.config import Settings, get_settings
+from zonda.infrastructure.db.geo import from_point
+from zonda.infrastructure.db.models import (
+    DepotRow,
+    PlanRouteRow,
+    PlanRow,
+    PlanStatus,
+    PlanStopRow,
+    ShipmentRow,
+    ShipmentStatus,
+    VehicleRow,
+)
+from zonda.infrastructure.db.repositories import load_problem, plan_shipment_ids, save_plan
 from zonda.infrastructure.db.session import get_session
 
 router = APIRouter(prefix="/plans", tags=["planificación"], dependencies=[Staff])
 
 Planner = Annotated[PlanRoutes, Depends(get_planner)]
+DB = Annotated[Session, Depends(get_session)]
+
+_WITH_STOPS = (
+    selectinload(PlanRow.routes).selectinload(PlanRouteRow.vehicle),
+    selectinload(PlanRow.routes)
+    .selectinload(PlanRouteRow.stops)
+    .selectinload(PlanStopRow.shipment),
+)
 
 
 @router.post("/preview", response_model=PlanOut)
@@ -23,12 +62,205 @@ def preview_plan(body: PlanPreviewIn, planner: Planner) -> PlanOut:
     return PlanOut.from_domain(planner.execute(body.to_domain()))
 
 
-@router.post("", response_model=PlanOut)
-def plan_from_stored(
-    body: PlanRequest,
+def _summary(row: PlanRow) -> PlanSummaryOut:
+    return PlanSummaryOut(
+        id=row.id,
+        name=row.name,
+        service_date=row.service_date,
+        status=row.status.value,
+        engine=row.engine,
+        total_distance_m=row.total_distance_m,
+        total_duration_s=row.total_duration_s,
+        route_count=len(row.routes),
+        stop_count=sum(len(r.stops) for r in row.routes),
+        unassigned_count=len(row.unassigned_ids),
+        created_at=row.created_at,
+        confirmed_at=row.confirmed_at,
+    )
+
+
+def _detail(session: Session, row: PlanRow) -> PlanDetailOut:
+    unassigned = (
+        session.scalars(
+            select(ShipmentRow)
+            .where(ShipmentRow.id.in_(row.unassigned_ids))
+            .order_by(ShipmentRow.reference)
+        ).all()
+        if row.unassigned_ids
+        else []
+    )
+    depot_ids = {r.vehicle.depot_id for r in row.routes}
+    depots = (
+        session.scalars(select(DepotRow).where(DepotRow.id.in_(depot_ids))).all()
+        if depot_ids
+        else []
+    )
+    return PlanDetailOut(
+        **_summary(row).model_dump(),
+        depots=[
+            DepotOut(
+                id=d.id,
+                name=d.name,
+                address=d.address,
+                location=LocationSchema.from_domain(from_point(d.location)),
+            )
+            for d in depots
+        ],
+        routes=[
+            SavedRouteOut(
+                id=r.id,
+                vehicle_id=r.vehicle_id,
+                vehicle_name=r.vehicle.name,
+                depot_id=r.vehicle.depot_id,
+                distance_m=r.distance_m,
+                duration_s=r.duration_s,
+                start=seconds_to_clock(r.start_seconds),
+                end=seconds_to_clock(r.end_seconds),
+                load_kg=r.load_kg,
+                stops=[
+                    SavedStopOut(
+                        sequence=s.sequence,
+                        shipment_id=s.shipment_id,
+                        reference=s.shipment.reference,
+                        recipient_name=s.shipment.recipient_name,
+                        address=s.shipment.address,
+                        location=LocationSchema.from_domain(from_point(s.shipment.location)),
+                        arrival=seconds_to_clock(s.arrival_seconds),
+                        load_after_kg=s.load_after_kg,
+                    )
+                    for s in r.stops
+                ],
+            )
+            for r in row.routes
+        ],
+        unassigned=[UnassignedOut(shipment_id=s.id, reference=s.reference) for s in unassigned],
+    )
+
+
+def _get_plan(session: Session, plan_id: uuid.UUID, *, lock: bool = False) -> PlanRow:
+    query = select(PlanRow).where(PlanRow.id == plan_id).options(*_WITH_STOPS)
+    if lock:
+        query = query.with_for_update(of=PlanRow)
+    row = session.scalars(query).first()
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No existe ese plan")
+    return row
+
+
+@router.get("", response_model=list[PlanSummaryOut])
+def list_plans(
+    session: DB,
+    plan_status: Annotated[PlanStatusName | None, Query(alias="status")] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[PlanSummaryOut]:
+    """Planes guardados, los más nuevos primero."""
+    query = (
+        select(PlanRow)
+        .options(selectinload(PlanRow.routes).selectinload(PlanRouteRow.stops))
+        .order_by(PlanRow.service_date.desc(), PlanRow.created_at.desc())
+        .limit(limit)
+    )
+    if plan_status is not None:
+        query = query.where(PlanRow.status == PlanStatus(plan_status))
+    return [_summary(row) for row in session.scalars(query).all()]
+
+
+@router.post("", response_model=PlanDetailOut, status_code=status.HTTP_201_CREATED)
+def create_plan(
+    body: PlanCreate,
     planner: Planner,
-    session: Annotated[Session, Depends(get_session)],
-) -> PlanOut:
-    """Planifica con los vehículos y envíos guardados (por defecto, todos los pendientes)."""
+    session: DB,
+    user: CurrentUser,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> PlanDetailOut:
+    """Arma las rutas con lo guardado y las deja como borrador para revisar."""
+    has_vehicles = session.scalar(select(func.count()).select_from(VehicleRow))
+    if not has_vehicles:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Primero cargá al menos un depósito y un vehículo",
+        )
     problem = load_problem(session, body.vehicle_ids, body.shipment_ids)
-    return PlanOut.from_domain(planner.execute(problem))
+    if not problem.vehicles:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Ninguno de los vehículos elegidos existe"
+        )
+    if not problem.shipments:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "No hay envíos pendientes para planificar"
+        )
+
+    service_date = body.service_date or datetime.now(ZoneInfo(settings.timezone)).date()
+    name = body.name or f"Reparto del {service_date:%d/%m/%Y}"
+    row = save_plan(
+        session,
+        planner.execute(problem),
+        name=name,
+        service_date=service_date,
+        created_by_id=uuid.UUID(user.id),
+    )
+    session.commit()
+    return _detail(session, _get_plan(session, row.id))
+
+
+@router.get("/{plan_id}", response_model=PlanDetailOut)
+def get_plan(plan_id: uuid.UUID, session: DB) -> PlanDetailOut:
+    return _detail(session, _get_plan(session, plan_id))
+
+
+@router.post("/{plan_id}/confirm", response_model=PlanDetailOut)
+def confirm_plan(plan_id: uuid.UUID, session: DB) -> PlanDetailOut:
+    """Confirma un borrador: sus envíos pasan a "planificado"."""
+    row = _get_plan(session, plan_id, lock=True)
+    if row.status is not PlanStatus.DRAFT:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Solo se puede confirmar un borrador")
+
+    ids = plan_shipment_ids(row)
+    shipments = session.scalars(
+        select(ShipmentRow).where(ShipmentRow.id.in_(ids)).with_for_update()
+    ).all()
+    busy = sorted(s.reference for s in shipments if s.status is not ShipmentStatus.PENDING)
+    if busy:
+        listed = ", ".join(busy[:10]) + ("…" if len(busy) > 10 else "")
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Estos envíos ya no están pendientes: {listed}. Armá el plan de nuevo.",
+        )
+    for shipment in shipments:
+        shipment.status = ShipmentStatus.PLANNED
+    row.status = PlanStatus.CONFIRMED
+    row.confirmed_at = datetime.now(UTC)
+    session.commit()
+    return _detail(session, _get_plan(session, plan_id))
+
+
+@router.post("/{plan_id}/cancel", response_model=PlanDetailOut)
+def cancel_plan(plan_id: uuid.UUID, session: DB) -> PlanDetailOut:
+    """Anula un plan confirmado: sus envíos que seguían planificados vuelven a pendientes."""
+    row = _get_plan(session, plan_id, lock=True)
+    if row.status is not PlanStatus.CONFIRMED:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Solo se anula un plan confirmado; un borrador se descarta",
+        )
+    shipments = session.scalars(
+        select(ShipmentRow)
+        .where(ShipmentRow.id.in_(plan_shipment_ids(row)))
+        .where(ShipmentRow.status == ShipmentStatus.PLANNED)
+        .with_for_update()
+    ).all()
+    for shipment in shipments:
+        shipment.status = ShipmentStatus.PENDING
+    row.status = PlanStatus.CANCELLED
+    session.commit()
+    return _detail(session, _get_plan(session, plan_id))
+
+
+@router.delete("/{plan_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_plan(plan_id: uuid.UUID, session: DB) -> None:
+    """Descarta un borrador o borra un plan anulado. Uno confirmado hay que anularlo antes."""
+    row = _get_plan(session, plan_id, lock=True)
+    if row.status is PlanStatus.CONFIRMED:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Anulá el plan antes de borrarlo")
+    session.delete(row)
+    session.commit()

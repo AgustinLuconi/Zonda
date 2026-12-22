@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import type { Plan, Shipment } from './api'
+import type { Plan, PlanDetail, Shipment } from './api'
 import { demoRequest, demoShipments } from './demo'
 import { UNASSIGNED_COLOR, routeColor } from './format'
-import { APPROXIMATE_COLOR, CONFIRMED_COLOR, routeLines, shipmentPoints, stopPoints } from './geojson'
+import {
+  APPROXIMATE_COLOR,
+  CONFIRMED_COLOR,
+  routeLines,
+  savedRouteLines,
+  savedStopPoints,
+  shipmentPoints,
+  stopPoints,
+} from './geojson'
 
 const request = demoRequest()
 const depot = request.depots[0]
@@ -82,5 +90,73 @@ describe('shipmentPoints', () => {
     expect(points[1].properties.color).toBe(CONFIRMED_COLOR)
     expect(points[1].properties.selected).toBe(true)
     expect(points[0].geometry.coordinates).toEqual([-68.8, -32.9])
+  })
+})
+
+describe('planes guardados', () => {
+  const plan: PlanDetail = {
+    id: 'p1',
+    name: 'Reparto',
+    service_date: '2026-12-23',
+    status: 'draft',
+    engine: 'greedy',
+    total_distance_m: 1000,
+    total_duration_s: 600,
+    route_count: 1,
+    stop_count: 2,
+    unassigned_count: 0,
+    created_at: '2026-12-22T00:00:00Z',
+    confirmed_at: null,
+    depots: [{ id: 'd1', name: 'Centro', address: null, location: { lat: -32.89, lon: -68.84 } }],
+    unassigned: [],
+    routes: [
+      {
+        id: 'r1',
+        vehicle_id: 'v1',
+        vehicle_name: 'Camioneta',
+        depot_id: 'd1',
+        distance_m: 1000,
+        duration_s: 600,
+        start: '08:00',
+        end: '09:00',
+        load_kg: 5,
+        stops: [
+          {
+            sequence: 1,
+            shipment_id: 's1',
+            reference: 'A',
+            recipient_name: 'Ana',
+            address: 'Calle 1',
+            location: { lat: -32.9, lon: -68.85 },
+            arrival: '08:10',
+            load_after_kg: 3,
+          },
+          {
+            sequence: 2,
+            shipment_id: 's2',
+            reference: 'B',
+            recipient_name: 'Beto',
+            address: 'Calle 2',
+            location: { lat: -32.91, lon: -68.86 },
+            arrival: '08:20',
+            load_after_kg: 0,
+          },
+        ],
+      },
+    ],
+  }
+
+  it('cada ruta sale y vuelve a su depósito', () => {
+    const [line] = savedRouteLines(plan).features
+    expect(line.geometry.coordinates).toEqual([
+      [-68.84, -32.89],
+      [-68.85, -32.9],
+      [-68.86, -32.91],
+      [-68.84, -32.89],
+    ])
+  })
+
+  it('las paradas llevan su número de orden', () => {
+    expect(savedStopPoints(plan).features.map((f) => f.properties.label)).toEqual(['1', '2'])
   })
 })

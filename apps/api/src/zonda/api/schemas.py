@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -286,9 +287,11 @@ class PlanPreviewIn(BaseModel):
         )
 
 
-class PlanRequest(BaseModel):
-    """Planificar con lo guardado. Sin listas, usa todos los vehículos y envíos pendientes."""
+class PlanCreate(BaseModel):
+    """Armar un plan con lo guardado. Sin listas, usa todos los vehículos y envíos pendientes."""
 
+    name: Annotated[str | None, Field(max_length=120)] = None
+    service_date: date | None = Field(default=None, description="Por defecto, hoy")
     vehicle_ids: list[uuid.UUID] | None = None
     shipment_ids: list[uuid.UUID] | None = None
 
@@ -347,3 +350,58 @@ class PlanOut(BaseModel):
                 for r in plan.routes
             ],
         )
+
+
+# ---------- Planes guardados ----------
+
+PlanStatusName = Literal["draft", "confirmed", "cancelled"]
+
+
+class SavedStopOut(BaseModel):
+    sequence: int
+    shipment_id: uuid.UUID
+    reference: str
+    recipient_name: str
+    address: str
+    location: LocationSchema
+    arrival: str
+    load_after_kg: float
+
+
+class SavedRouteOut(BaseModel):
+    id: uuid.UUID
+    vehicle_id: uuid.UUID
+    vehicle_name: str
+    depot_id: uuid.UUID
+    distance_m: int
+    duration_s: int
+    start: str
+    end: str
+    load_kg: float
+    stops: list[SavedStopOut]
+
+
+class UnassignedOut(BaseModel):
+    shipment_id: uuid.UUID
+    reference: str
+
+
+class PlanSummaryOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    service_date: date
+    status: PlanStatusName
+    engine: str
+    total_distance_m: int
+    total_duration_s: int
+    route_count: int
+    stop_count: int
+    unassigned_count: int
+    created_at: datetime
+    confirmed_at: datetime | None
+
+
+class PlanDetailOut(PlanSummaryOut):
+    depots: list[DepotOut]
+    routes: list[SavedRouteOut]
+    unassigned: list[UnassignedOut]

@@ -54,3 +54,81 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  e2e:
+    name: Navegador (Playwright)
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: zonda
+          POSTGRES_PASSWORD: zonda
+          POSTGRES_DB: zonda
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U zonda -d zonda"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      ZONDA_DATABASE_URL: postgresql+psycopg://zonda:zonda@localhost:5432/zonda
+      # Los envíos de la prueba traen coordenadas: no hace falta Georef.
+      ZONDA_GEOCODER: none
+      E2E_EMAIL: admin@zonda.test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Preparar la base y un administrador de prueba
+        working-directory: apps/api
+        run: |
+          uv sync --frozen
+          uv run alembic upgrade head
+          E2E_PASSWORD="$(openssl rand -hex 16)"
+          echo "::add-mask::$E2E_PASSWORD"
+          echo "E2E_PASSWORD=$E2E_PASSWORD" >> "$GITHUB_ENV"
+          ZONDA_ADMIN_PASSWORD="$E2E_PASSWORD" uv run zonda create-admin --email "$E2E_EMAIL" --name "Prueba E2E"
+
+      - name: Levantar la API
+        working-directory: apps/api
+        run: |
+          nohup uv run uvicorn zonda.main:app --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:8000/health && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/api.log"; exit 1
+
+      - name: Instalar la web y el navegador
+        working-directory: apps/web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Compilar y servir la web
+        working-directory: apps/web
+        run: |
+          VITE_E2E=true npm run build
+          nohup npx vite preview --port 4173 --strictPort > "$RUNNER_TEMP/web.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:4173 > /dev/null && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/web.log"; exit 1
+
+      - name: Pruebas con navegador
+        working-directory: apps/web
+        run: npx playwright test
+
+      - name: Guardar capturas y registros
+        if: always()
+        run: mkdir -p apps/web/test-results && cp "$RUNNER_TEMP"/api.log "$RUNNER_TEMP"/web.log apps/web/test-results/ || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-navegador
+          path: |
+            apps/web/test-results
+            apps/web/playwright-report
+          retention-days: 14

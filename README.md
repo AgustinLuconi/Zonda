@@ -63,7 +63,28 @@ Con la demo de 24 envíos, VROOM recorre unos 81 km contra 114 km del optimizado
 | PUT | `/api/shipments/{id}/location` | Corrige la ubicación de un envío |
 | POST | `/api/geocode` | Busca una dirección y devuelve sus coordenadas |
 | POST | `/api/plans/preview` | Planifica con datos enviados en el pedido, sin guardar |
-| POST | `/api/plans` | Planifica con los vehículos y envíos pendientes guardados |
+| GET, POST | `/api/plans` | Planes guardados; POST arma uno con los vehículos y envíos pendientes |
+| GET, DELETE | `/api/plans/{id}` | Un plan con sus rutas y paradas; DELETE descarta un borrador |
+| POST | `/api/plans/{id}/confirm` | Confirma el plan: sus envíos pasan a "planificado" |
+| POST | `/api/plans/{id}/cancel` | Anula un plan confirmado: sus envíos vuelven a "pendiente" |
+
+## Planes de reparto
+
+En **Flota** se cargan los depósitos y los vehículos (solo un administrador). En **Planes**,
+**Armar plan** reparte los envíos pendientes entre los vehículos y guarda el resultado como
+borrador: rutas, paradas en orden, horario estimado de llegada y envíos que no entraron. El
+borrador se puede revisar en el mapa y confirmar o descartar. Al confirmarlo, sus envíos pasan
+a "planificado" y ya no entran en otro plan; si se anula, vuelven a "pendiente".
+
+## Pruebas
+
+- API: `cd apps/api && uv run pytest` (con `ZONDA_TEST_DATABASE_URL` corre también contra PostGIS).
+- Web: `cd apps/web && npm test`.
+- Con navegador: el CI levanta la base, la API y la web, y con Playwright carga un CSV, revisa
+  que el mapa dibuje los puntos, arrastra uno y comprueba que se guarde, y arma y confirma un
+  plan. Las capturas quedan en el artefacto `capturas-navegador` de cada corrida. Para
+  correrlas a mano: `npx playwright install chromium`, la API en el puerto 8000, la web con
+  `VITE_E2E=true npm run build && npx vite preview`, y `E2E_PASSWORD=... npm run test:e2e`.
 
 ## Roles
 
@@ -123,7 +144,8 @@ se puede sumar otro proveedor más adelante.
 - [x] Login con roles (administrador, despachante, chofer) con JWT
 - [x] Carga de envíos por CSV
 - [x] Geocodificación de direcciones con Georef y ajuste de la ubicación en el mapa
-- [ ] Guardar planes, rutas y paradas; ajuste manual y recálculo
+- [x] Guardar planes, rutas y paradas; confirmar y anular
+- [ ] Ajuste manual de un plan (mover paradas entre rutas) y recálculo
 - [ ] Optimización en segundo plano (Redis + cola de trabajos) y avisos por WebSocket
 - [ ] Vista del chofer: paradas, navegación y prueba de entrega con foto
 - [ ] Geometría de rutas por calles en el mapa

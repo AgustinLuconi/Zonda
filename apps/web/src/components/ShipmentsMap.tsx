@@ -8,6 +8,7 @@ import {
 } from 'maplibre-gl'
 import { useEffect, useRef } from 'react'
 import type { LatLon, Shipment } from '../lib/api'
+import { exposeMapForTests } from '../lib/e2e'
 import { shipmentPoints } from '../lib/geojson'
 
 const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron'
@@ -61,10 +62,12 @@ export function ShipmentsMap({ shipments, selectedId, onSelect, onMove }: Props)
     instance.on('mouseleave', 'shipments', () => (instance.getCanvas().style.cursor = ''))
 
     map.current = instance
+    exposeMapForTests('shipments', instance)
     return () => {
       marker.current?.remove()
       instance.remove()
       map.current = null
+      exposeMapForTests('shipments', null)
     }
   }, [])
 

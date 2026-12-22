@@ -4,13 +4,23 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from zonda.domain import models as dm
 from zonda.infrastructure.db.geo import from_point
-from zonda.infrastructure.db.models import DepotRow, ShipmentRow, ShipmentStatus, VehicleRow
+from zonda.infrastructure.db.models import (
+    DepotRow,
+    PlanRouteRow,
+    PlanRow,
+    PlanStatus,
+    PlanStopRow,
+    ShipmentRow,
+    ShipmentStatus,
+    VehicleRow,
+)
 
 
 def depot_to_domain(row: DepotRow) -> dm.Depot:
@@ -75,3 +85,52 @@ def load_problem(
         vehicles=tuple(vehicle_to_domain(v) for v in vehicles),
         shipments=tuple(shipment_to_domain(s) for s in shipments),
     )
+
+
+def save_plan(
+    session: Session,
+    plan: dm.Plan,
+    *,
+    name: str,
+    service_date: date,
+    created_by_id: uuid.UUID | None,
+) -> PlanRow:
+    """Guarda un plan calculado como borrador, con sus rutas y paradas en orden."""
+    row = PlanRow(
+        name=name,
+        service_date=service_date,
+        status=PlanStatus.DRAFT,
+        engine=plan.engine,
+        total_distance_m=plan.total_distance_m,
+        total_duration_s=plan.total_duration_s,
+        unassigned_ids=[uuid.UUID(i) for i in plan.unassigned],
+        created_by_id=created_by_id,
+        routes=[
+            PlanRouteRow(
+                position=position,
+                vehicle_id=uuid.UUID(route.vehicle_id),
+                distance_m=route.distance_m,
+                duration_s=route.duration_s,
+                start_seconds=route.start_seconds,
+                end_seconds=route.end_seconds,
+                load_kg=route.load_kg,
+                stops=[
+                    PlanStopRow(
+                        sequence=sequence,
+                        shipment_id=uuid.UUID(stop.shipment_id),
+                        arrival_seconds=stop.arrival_seconds,
+                        load_after_kg=stop.load_after_kg,
+                    )
+                    for sequence, stop in enumerate(route.stops, start=1)
+                ],
+            )
+            for position, route in enumerate(plan.routes, start=1)
+        ],
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
+def plan_shipment_ids(row: PlanRow) -> list[uuid.UUID]:
+    return [stop.shipment_id for route in row.routes for stop in route.stops]

@@ -1,18 +1,28 @@
 import { useMutation } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useAuth } from './auth/AuthContext'
-import { canPlan } from './auth/roles'
+import { canEditFleet, canPlan } from './auth/roles'
+import { FleetPage } from './components/FleetPage'
 import { LoginPage } from './components/LoginPage'
 import { PlanSidebar } from './components/PlanSidebar'
+import { PlansPage } from './components/PlansPage'
 import { RouteMap } from './components/RouteMap'
 import { ShipmentsPage } from './components/ShipmentsPage'
 import { UserBar } from './components/UserBar'
+import type { User } from './lib/api'
 import { previewPlan } from './lib/api'
 import { demoRequest } from './lib/demo'
+import { routeLines, stopPoints } from './lib/geojson'
 
 function Planner() {
   const request = useMemo(() => demoRequest(), [])
   const optimize = useMutation({ mutationFn: previewPlan })
+  const plan = optimize.data ?? null
+  const routes = useMemo(
+    () => (plan ? routeLines(plan, request.depots[0]) : { type: 'FeatureCollection' as const, features: [] }),
+    [plan, request],
+  )
+  const stops = useMemo(() => stopPoints(request.shipments, plan), [plan, request])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
@@ -25,20 +35,26 @@ function Planner() {
         onOptimize={() => optimize.mutate(request)}
       />
       <main className="min-h-80 flex-1">
-        <RouteMap depot={request.depots[0]} shipments={request.shipments} plan={optimize.data ?? null} />
+        <RouteMap
+          depots={request.depots}
+          routes={routes}
+          stops={stops}
+        />
       </main>
     </div>
   )
 }
 
-type View = 'shipments' | 'plan'
+type View = 'shipments' | 'plans' | 'fleet' | 'demo'
 
 const VIEWS: { id: View; label: string }[] = [
   { id: 'shipments', label: 'Envíos' },
-  { id: 'plan', label: 'Planificar (demo)' },
+  { id: 'plans', label: 'Planes' },
+  { id: 'fleet', label: 'Flota' },
+  { id: 'demo', label: 'Demo' },
 ]
 
-function StaffArea() {
+function StaffArea({ user }: { user: User }) {
   const [view, setView] = useState<View>('shipments')
   return (
     <>
@@ -57,7 +73,10 @@ function StaffArea() {
           </button>
         ))}
       </nav>
-      {view === 'shipments' ? <ShipmentsPage /> : <Planner />}
+      {view === 'shipments' && <ShipmentsPage />}
+      {view === 'plans' && <PlansPage />}
+      {view === 'fleet' && <FleetPage canEdit={canEditFleet(user.role)} />}
+      {view === 'demo' && <Planner />}
     </>
   )
 }
@@ -74,7 +93,7 @@ export default function App() {
     <div className="flex h-full flex-col">
       <UserBar user={user} onLogout={logout} />
       {canPlan(user.role) ? (
-        <StaffArea />
+        <StaffArea user={user} />
       ) : (
         <p className="p-6 text-stone-600">La vista del chofer con sus paradas del día llega en el próximo paso.</p>
       )}
