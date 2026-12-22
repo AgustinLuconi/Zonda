@@ -379,6 +379,10 @@ class SavedRouteOut(BaseModel):
     end: str
     load_kg: float
     stops: list[SavedStopOut]
+    warnings: list[str] = Field(
+        default_factory=list,
+        description="Problemas de la ruta: se pasa de capacidad, llega tarde o vuelve tarde",
+    )
 
 
 class UnassignedOut(BaseModel):
@@ -405,3 +409,14 @@ class PlanDetailOut(PlanSummaryOut):
     depots: list[DepotOut]
     routes: list[SavedRouteOut]
     unassigned: list[UnassignedOut]
+
+
+class RouteAssignment(BaseModel):
+    vehicle_id: uuid.UUID
+    shipment_ids: Annotated[list[uuid.UUID], Field(min_length=1)]
+
+
+class PlanRoutesUpdate(BaseModel):
+    """Rutas de un borrador armadas a mano. Los envíos que no aparecen quedan sin asignar."""
+
+    routes: list[RouteAssignment]

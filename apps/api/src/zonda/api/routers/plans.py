@@ -20,6 +20,7 @@ from zonda.api.schemas import (
     PlanDetailOut,
     PlanOut,
     PlanPreviewIn,
+    PlanRoutesUpdate,
     PlanStatusName,
     PlanSummaryOut,
     SavedRouteOut,
@@ -40,7 +41,13 @@ from zonda.infrastructure.db.models import (
     ShipmentStatus,
     VehicleRow,
 )
-from zonda.infrastructure.db.repositories import load_problem, plan_shipment_ids, save_plan
+from zonda.infrastructure.db.repositories import (
+    load_problem,
+    plan_all_shipment_ids,
+    plan_shipment_ids,
+    replace_plan_routes,
+    save_plan,
+)
 from zonda.infrastructure.db.session import get_session
 
 router = APIRouter(prefix="/plans", tags=["planificación"], dependencies=[Staff])
@@ -77,6 +84,31 @@ def _summary(row: PlanRow) -> PlanSummaryOut:
         created_at=row.created_at,
         confirmed_at=row.confirmed_at,
     )
+
+
+def _route_warnings(route: PlanRouteRow) -> list[str]:
+    vehicle = route.vehicle
+    warnings: list[str] = []
+    if route.load_kg > vehicle.capacity_kg + 1e-6:
+        warnings.append(
+            f"Lleva {route.load_kg:g} kg y su capacidad es de {vehicle.capacity_kg:g} kg"
+        )
+    for stop in route.stops:
+        shipment = stop.shipment
+        if shipment.window_end is not None and stop.arrival_seconds > shipment.window_end:
+            warnings.append(
+                f"Llega a {shipment.reference} a las {seconds_to_clock(stop.arrival_seconds)}, "
+                f"después de su horario (hasta las {seconds_to_clock(shipment.window_end)})"
+            )
+        missing = set(shipment.required_skills) - set(vehicle.skills)
+        if missing:
+            warnings.append(f"{shipment.reference} necesita {', '.join(sorted(missing))}")
+    if route.end_seconds > vehicle.shift_end:
+        warnings.append(
+            f"Vuelve a las {seconds_to_clock(route.end_seconds)}, "
+            f"después del fin de su jornada ({seconds_to_clock(vehicle.shift_end)})"
+        )
+    return warnings
 
 
 def _detail(session: Session, row: PlanRow) -> PlanDetailOut:
@@ -117,6 +149,7 @@ def _detail(session: Session, row: PlanRow) -> PlanDetailOut:
                 start=seconds_to_clock(r.start_seconds),
                 end=seconds_to_clock(r.end_seconds),
                 load_kg=r.load_kg,
+                warnings=_route_warnings(r),
                 stops=[
                     SavedStopOut(
                         sequence=s.sequence,
@@ -205,6 +238,60 @@ def create_plan(
 
 @router.get("/{plan_id}", response_model=PlanDetailOut)
 def get_plan(plan_id: uuid.UUID, session: DB) -> PlanDetailOut:
+    return _detail(session, _get_plan(session, plan_id))
+
+
+def _require_draft(row: PlanRow) -> None:
+    if row.status is not PlanStatus.DRAFT:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Solo se puede cambiar un borrador")
+
+
+@router.put("/{plan_id}/routes", response_model=PlanDetailOut)
+def update_routes(
+    plan_id: uuid.UUID, body: PlanRoutesUpdate, planner: Planner, session: DB
+) -> PlanDetailOut:
+    """Ajuste manual: guarda las rutas en el orden que vienen y recalcula horarios y cargas."""
+    row = _get_plan(session, plan_id, lock=True)
+    _require_draft(row)
+
+    vehicle_ids = [r.vehicle_id for r in body.routes]
+    if len(vehicle_ids) != len(set(vehicle_ids)):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Un vehículo aparece en dos rutas"
+        )
+    assigned = [s for r in body.routes for s in r.shipment_ids]
+    if len(assigned) != len(set(assigned)):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Un envío aparece dos veces")
+    plan_shipments = plan_all_shipment_ids(row)
+    if not set(assigned) <= set(plan_shipments):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Hay envíos que no son de este plan"
+        )
+
+    problem = load_problem(session, vehicle_ids, plan_shipments)
+    if len(problem.vehicles) != len(vehicle_ids):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Alguno de los vehículos no existe"
+        )
+    assignment = [(str(r.vehicle_id), [str(s) for s in r.shipment_ids]) for r in body.routes]
+    replace_plan_routes(session, row, planner.evaluate(problem, assignment))
+    session.commit()
+    return _detail(session, _get_plan(session, plan_id))
+
+
+@router.post("/{plan_id}/reoptimize", response_model=PlanDetailOut)
+def reoptimize_plan(plan_id: uuid.UUID, planner: Planner, session: DB) -> PlanDetailOut:
+    """Vuelve a optimizar un borrador con sus mismos envíos y todos los vehículos."""
+    row = _get_plan(session, plan_id, lock=True)
+    _require_draft(row)
+    problem = load_problem(session, None, plan_all_shipment_ids(row))
+    if not problem.vehicles:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Primero cargá al menos un depósito y un vehículo",
+        )
+    replace_plan_routes(session, row, planner.execute(problem))
+    session.commit()
     return _detail(session, _get_plan(session, plan_id))
 
 

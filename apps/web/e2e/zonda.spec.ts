@@ -158,6 +158,24 @@ test('carga la flota, arma un plan, lo dibuja en el mapa y lo confirma', async (
   await expect.poll(() => renderedIds(page, 'routes', 'stops', 'shipment_id').then((ids) => ids.length)).toBe(5)
   await page.screenshot({ path: path.join(SHOTS, '3-plan-en-el-mapa.png') })
 
+  // Ajuste manual: sacar una parada de la ruta, volver a asignarla (queda última) y subirla.
+  const routeCard = detail.getByRole('listitem').filter({ hasText: 'Camioneta 1' }).first()
+  await detail.getByLabel('Mover E2E-01').selectOption({ label: 'Sin asignar' })
+  await expect(detail.getByRole('region', { name: 'Sin asignar' })).toContainText('E2E-01')
+  await expect(detail.getByText(/4 paradas/)).toBeVisible()
+
+  await detail.getByLabel('Asignar E2E-01').selectOption({ label: 'Camioneta 1' })
+  await expect(detail.getByText(/5 paradas/)).toBeVisible()
+  await expect(detail.getByRole('region', { name: 'Sin asignar' })).toHaveCount(0)
+  const stopsText = () => routeCard.locator('ol > li').allInnerTexts()
+  await expect.poll(async () => (await stopsText()).at(-1)).toContain('E2E-01')
+
+  await detail.getByRole('button', { name: 'Subir E2E-01' }).click()
+  await expect.poll(async () => (await stopsText()).at(-2)).toContain('E2E-01')
+  await waitForMapIdle(page, 'routes')
+  await expect.poll(() => renderedIds(page, 'routes', 'stops', 'shipment_id').then((ids) => ids.length)).toBe(5)
+  await page.screenshot({ path: path.join(SHOTS, '3b-plan-ajustado.png') })
+
   await detail.getByRole('button', { name: 'Confirmar plan' }).click()
   await expect(detail.getByText('Confirmado')).toBeVisible()
   const shipments = await shipmentsByReference(request)

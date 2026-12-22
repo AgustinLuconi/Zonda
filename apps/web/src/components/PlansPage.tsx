@@ -7,11 +7,16 @@ import {
   deletePlan,
   getPlan,
   listPlans,
+  listVehicles,
+  reoptimizePlan,
+  updatePlanRoutes,
   type PlanDetail,
   type PlanStatus,
+  type RouteAssignment,
 } from '../lib/api'
 import { formatDuration, formatKg, formatKm, routeColor } from '../lib/format'
 import { savedRouteLines, savedStopPoints } from '../lib/geojson'
+import { assignmentOf, moveStop, shiftStop } from '../lib/planEdit'
 import { RouteMap } from './RouteMap'
 
 const STATUS: Record<PlanStatus, { label: string; className: string }> = {
@@ -61,6 +66,12 @@ export function PlansPage() {
   const confirm = useMutation({ mutationFn: confirmPlan, onSuccess: show })
   const cancel = useMutation({ mutationFn: cancelPlan, onSuccess: show })
   const remove = useMutation({ mutationFn: deletePlan, onSuccess: () => show(null) })
+  const edit = useMutation({
+    mutationFn: ({ id, routes }: { id: string; routes: RouteAssignment[] }) => updatePlanRoutes(id, routes),
+    onSuccess: show,
+  })
+  const reoptimize = useMutation({ mutationFn: reoptimizePlan, onSuccess: show })
+  const vehicles = useQuery({ queryKey: ['vehicles'], queryFn: listVehicles })
 
   const plan = selected.data ?? null
   const routes = useMemo(() => (plan ? savedRouteLines(plan) : EMPTY), [plan])
@@ -71,8 +82,33 @@ export function PlansPage() {
     return names
   }, [plan])
 
-  const busy = confirm.isPending || cancel.isPending || remove.isPending
-  const actionError = confirm.error ?? cancel.error ?? remove.error
+  const busy = confirm.isPending || cancel.isPending || remove.isPending || edit.isPending || reoptimize.isPending
+  const actionError = confirm.error ?? cancel.error ?? remove.error ?? edit.error ?? reoptimize.error
+  const editable = plan?.status === 'draft'
+
+  function change(next: RouteAssignment[]) {
+    if (plan) edit.mutate({ id: plan.id, routes: next })
+  }
+
+  // Se llama como función (no como componente) para que el selector no se vuelva a montar en cada render.
+  function moveSelect(shipmentId: string, current: string | null, label: string) {
+    return (
+      <select
+        aria-label={label}
+        disabled={busy}
+        value={current ?? ''}
+        onChange={(e) => plan && change(moveStop(assignmentOf(plan), shipmentId, e.target.value || null))}
+        className="max-w-28 rounded border border-stone-300 bg-white px-1 py-0.5 text-xs text-stone-700"
+      >
+        <option value="">Sin asignar</option>
+        {(vehicles.data ?? []).map((v) => (
+          <option key={v.id} value={v.id}>
+            {v.name}
+          </option>
+        ))}
+      </select>
+    )
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
@@ -165,6 +201,15 @@ export function PlansPage() {
                   <button
                     type="button"
                     disabled={busy}
+                    onClick={() => reoptimize.mutate(plan.id)}
+                    title="Vuelve a repartir los envíos de este plan entre todos los vehículos"
+                    className="rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-700 hover:bg-stone-50 disabled:opacity-70"
+                  >
+                    Optimizar de nuevo
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
                     onClick={() => confirm.mutate(plan.id)}
                     className="flex-1 rounded-lg bg-zonda-600 px-3 py-2 text-sm font-semibold text-white hover:bg-zonda-700 disabled:opacity-70"
                   >
@@ -222,15 +267,47 @@ export function PlansPage() {
                   <p className="mt-1 text-xs text-stone-500">
                     {route.stops.length} paradas · {formatKm(route.distance_m)} · {formatKg(route.load_kg)}
                   </p>
+                  {route.warnings.length > 0 && (
+                    <ul className="mt-2 flex flex-col gap-1 rounded bg-amber-50 p-2 text-xs text-amber-800">
+                      {route.warnings.map((w) => (
+                        <li key={w}>{w}</li>
+                      ))}
+                    </ul>
+                  )}
                   <ol className="mt-2 flex flex-col gap-1 text-sm">
-                    {route.stops.map((stop) => (
+                    {route.stops.map((stop, index) => (
                       <li key={stop.shipment_id} className="flex gap-2">
                         <span className="w-5 text-right text-stone-400">{stop.sequence}</span>
                         <span className="flex-1 text-stone-800">
                           {stop.reference} · {stop.recipient_name}
                           <span className="block text-xs text-stone-500">{stop.address}</span>
                         </span>
-                        <span className="text-xs text-stone-500">{stop.arrival}</span>
+                        <span className="flex flex-col items-end gap-1 text-xs text-stone-500">
+                          {stop.arrival}
+                          {editable && (
+                            <span className="flex gap-1">
+                              <button
+                                type="button"
+                                aria-label={`Subir ${stop.reference}`}
+                                disabled={busy || index === 0}
+                                onClick={() => change(shiftStop(assignmentOf(plan), stop.shipment_id, -1))}
+                                className="rounded border border-stone-300 px-1 disabled:opacity-40"
+                              >
+                                ↑
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Bajar ${stop.reference}`}
+                                disabled={busy || index === route.stops.length - 1}
+                                onClick={() => change(shiftStop(assignmentOf(plan), stop.shipment_id, 1))}
+                                className="rounded border border-stone-300 px-1 disabled:opacity-40"
+                              >
+                                ↓
+                              </button>
+                              {moveSelect(stop.shipment_id, route.vehicle_id, `Mover ${stop.reference}`)}
+                            </span>
+                          )}
+                        </span>
                       </li>
                     ))}
                   </ol>
@@ -238,11 +315,24 @@ export function PlansPage() {
               ))}
             </ol>
 
-            {plan.unassigned.length > 0 && (
-              <p className="rounded-lg bg-stone-100 p-3 text-sm text-stone-600">
-                Sin asignar ({plan.unassigned.length}): {plan.unassigned.map((u) => u.reference).join(', ')}
-              </p>
-            )}
+            {plan.unassigned.length > 0 &&
+              (editable ? (
+                <section aria-label="Sin asignar" className="rounded-lg bg-stone-100 p-3 text-sm text-stone-600">
+                  <p>Sin asignar ({plan.unassigned.length})</p>
+                  <ul className="mt-2 flex flex-col gap-1">
+                    {plan.unassigned.map((u) => (
+                      <li key={u.shipment_id} className="flex items-center justify-between gap-2">
+                        {u.reference}
+                        {moveSelect(u.shipment_id, null, `Asignar ${u.reference}`)}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : (
+                <p className="rounded-lg bg-stone-100 p-3 text-sm text-stone-600">
+                  Sin asignar ({plan.unassigned.length}): {plan.unassigned.map((u) => u.reference).join(', ')}
+                </p>
+              ))}
           </section>
         )}
       </aside>

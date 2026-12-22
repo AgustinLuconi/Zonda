@@ -87,6 +87,30 @@ def load_problem(
     )
 
 
+def _route_rows(plan: dm.Plan) -> list[PlanRouteRow]:
+    return [
+        PlanRouteRow(
+            position=position,
+            vehicle_id=uuid.UUID(route.vehicle_id),
+            distance_m=route.distance_m,
+            duration_s=route.duration_s,
+            start_seconds=route.start_seconds,
+            end_seconds=route.end_seconds,
+            load_kg=route.load_kg,
+            stops=[
+                PlanStopRow(
+                    sequence=sequence,
+                    shipment_id=uuid.UUID(stop.shipment_id),
+                    arrival_seconds=stop.arrival_seconds,
+                    load_after_kg=stop.load_after_kg,
+                )
+                for sequence, stop in enumerate(route.stops, start=1)
+            ],
+        )
+        for position, route in enumerate(plan.routes, start=1)
+    ]
+
+
 def save_plan(
     session: Session,
     plan: dm.Plan,
@@ -105,31 +129,28 @@ def save_plan(
         total_duration_s=plan.total_duration_s,
         unassigned_ids=[uuid.UUID(i) for i in plan.unassigned],
         created_by_id=created_by_id,
-        routes=[
-            PlanRouteRow(
-                position=position,
-                vehicle_id=uuid.UUID(route.vehicle_id),
-                distance_m=route.distance_m,
-                duration_s=route.duration_s,
-                start_seconds=route.start_seconds,
-                end_seconds=route.end_seconds,
-                load_kg=route.load_kg,
-                stops=[
-                    PlanStopRow(
-                        sequence=sequence,
-                        shipment_id=uuid.UUID(stop.shipment_id),
-                        arrival_seconds=stop.arrival_seconds,
-                        load_after_kg=stop.load_after_kg,
-                    )
-                    for sequence, stop in enumerate(route.stops, start=1)
-                ],
-            )
-            for position, route in enumerate(plan.routes, start=1)
-        ],
+        routes=_route_rows(plan),
     )
     session.add(row)
     session.flush()
     return row
+
+
+def replace_plan_routes(session: Session, row: PlanRow, plan: dm.Plan) -> None:
+    """Reemplaza las rutas de un borrador por las de ``plan`` (ajuste manual o re-optimización)."""
+    row.routes.clear()
+    session.flush()  # borra las rutas viejas antes de insertar las nuevas en las mismas posiciones
+    row.routes.extend(_route_rows(plan))
+    row.engine = plan.engine
+    row.total_distance_m = plan.total_distance_m
+    row.total_duration_s = plan.total_duration_s
+    row.unassigned_ids = [uuid.UUID(i) for i in plan.unassigned]
+    session.flush()
+
+
+def plan_all_shipment_ids(row: PlanRow) -> list[uuid.UUID]:
+    """Todos los envíos del plan: los de las rutas y los que quedaron sin asignar."""
+    return plan_shipment_ids(row) + list(row.unassigned_ids)
 
 
 def plan_shipment_ids(row: PlanRow) -> list[uuid.UUID]:
