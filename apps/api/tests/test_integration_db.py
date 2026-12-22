@@ -167,7 +167,14 @@ def test_admin_cannot_lock_themselves_out(client: TestClient, admin: dict[str, s
 
 
 def test_everything_requires_login(client: TestClient) -> None:
-    for path in ("/api/depots", "/api/vehicles", "/api/shipments", "/api/users", "/api/auth/me"):
+    for path in (
+        "/api/depots",
+        "/api/vehicles",
+        "/api/shipments",
+        "/api/plans",
+        "/api/users",
+        "/api/auth/me",
+    ):
         assert client.get(path).status_code == 401, path
 
 
@@ -222,15 +229,90 @@ def test_full_flow(client: TestClient, admin: dict[str, str]) -> None:
     assert len(listed.json()) == 2
 
     # Capacidad 50 kg y dos envíos de 30: entra uno y el otro queda sin asignar.
-    plan = client.post("/api/plans", headers=admin, json={})
-    assert plan.status_code == 200, plan.text
+    plan = client.post(
+        "/api/plans", headers=admin, json={"service_date": "2026-12-23", "name": "Martes"}
+    )
+    assert plan.status_code == 201, plan.text
     body = plan.json()
-    assert len(body["routes"]) == 1
-    assert len(body["routes"][0]["stops"]) == 1
-    assert len(body["unassigned"]) == 1
+    plan_id = body["id"]
+    assert body["status"] == "draft"
+    assert body["name"] == "Martes"
+    assert body["service_date"] == "2026-12-23"
+    assert (body["route_count"], body["stop_count"], body["unassigned_count"]) == (1, 1, 1)
+    route = body["routes"][0]
+    assert route["vehicle_name"] == "Camioneta 1"
+    stop = route["stops"][0]
+    assert stop["sequence"] == 1
+    assert stop["reference"].startswith("ENV-")
+    assert body["unassigned"][0]["reference"].startswith("ENV-")
+    assert body["depots"][0]["name"] == "Centro"
 
+    # Queda guardado: se lista y se vuelve a leer igual.
+    listed_plans = client.get("/api/plans", headers=admin).json()
+    assert [p["id"] for p in listed_plans] == [plan_id]
+    assert client.get(f"/api/plans/{plan_id}", headers=admin).json() == body
+
+    # Confirmar pasa el envío de la ruta a "planificado"; el que no entró sigue pendiente.
+    confirmed = client.post(f"/api/plans/{plan_id}/confirm", headers=admin)
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["status"] == "confirmed"
+    assert confirmed.json()["confirmed_at"] is not None
+    statuses = {
+        s["reference"]: s["status"] for s in client.get("/api/shipments", headers=admin).json()
+    }
+    assert statuses[stop["reference"]] == "planned"
+    assert statuses[body["unassigned"][0]["reference"]] == "pending"
+
+    assert client.post(f"/api/plans/{plan_id}/confirm", headers=admin).status_code == 409
+    assert client.delete(f"/api/plans/{plan_id}", headers=admin).status_code == 409
+
+    # Otro plan con el envío ya planificado no se puede confirmar.
+    other = client.post(
+        "/api/plans", headers=admin, json={"shipment_ids": [stop["shipment_id"]]}
+    ).json()
+    clash = client.post(f"/api/plans/{other['id']}/confirm", headers=admin)
+    assert clash.status_code == 409
+    assert stop["reference"] in clash.json()["detail"]
+    assert client.delete(f"/api/plans/{other['id']}", headers=admin).status_code == 204
+    assert client.get(f"/api/plans/{other['id']}", headers=admin).status_code == 404
+
+    # Un vehículo o depósito usado en un plan no se puede borrar.
     blocked = client.delete(f"/api/depots/{depot_id}", headers=admin)
     assert blocked.status_code == 409
+    vehicle_id = vehicle.json()["id"]
+    assert client.delete(f"/api/vehicles/{vehicle_id}", headers=admin).status_code == 409
+
+    # Anular devuelve el envío a pendiente; después el plan se puede borrar.
+    cancelled = client.post(f"/api/plans/{plan_id}/cancel", headers=admin)
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["status"] == "cancelled"
+    statuses = {
+        s["reference"]: s["status"] for s in client.get("/api/shipments", headers=admin).json()
+    }
+    assert statuses[stop["reference"]] == "pending"
+    assert client.post(f"/api/plans/{plan_id}/cancel", headers=admin).status_code == 409
+    assert client.delete(f"/api/plans/{plan_id}", headers=admin).status_code == 204
+    assert client.get("/api/plans", headers=admin).json() == []
+
+
+def test_plan_needs_fleet_and_shipments(client: TestClient, admin: dict[str, str]) -> None:
+    missing = client.post(
+        "/api/plans",
+        headers=admin,
+        json={"vehicle_ids": ["00000000-0000-0000-0000-000000000000"]},
+    )
+    assert missing.status_code == 422
+    nothing = client.post(
+        "/api/plans",
+        headers=admin,
+        json={"shipment_ids": ["00000000-0000-0000-0000-000000000000"]},
+    )
+    assert nothing.status_code == 422
+    assert "envíos" in nothing.json()["detail"]
+    assert (
+        client.get("/api/plans/00000000-0000-0000-0000-000000000000", headers=admin).status_code
+        == 404
+    )
 
 
 def test_not_found(client: TestClient, admin: dict[str, str]) -> None:

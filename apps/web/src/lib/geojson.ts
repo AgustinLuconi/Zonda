@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
-import type { LatLon, Plan, PreviewDepot, PreviewShipment, Shipment } from './api'
+import type { LatLon, Plan, PlanDetail, PreviewDepot, PreviewShipment, Shipment } from './api'
 import { UNASSIGNED_COLOR, routeColor } from './format'
 
 const coord = (p: LatLon): [number, number] => [p.lon, p.lat]
@@ -85,5 +85,45 @@ export function shipmentPoints(
       },
       geometry: { type: 'Point', coordinates: coord(s.location) },
     })),
+  }
+}
+
+/** Líneas de un plan guardado: cada ruta sale y vuelve a su propio depósito. */
+export function savedRouteLines(plan: PlanDetail): FeatureCollection<LineString, RouteProps> {
+  const depots = new Map(plan.depots.map((d) => [d.id, d]))
+  return {
+    type: 'FeatureCollection',
+    features: plan.routes.flatMap((route, i) => {
+      const depot = depots.get(route.depot_id)
+      const stops = route.stops.map((s) => coord(s.location))
+      const coordinates = depot ? [coord(depot.location), ...stops, coord(depot.location)] : stops
+      if (coordinates.length < 2) return []
+      return [
+        {
+          type: 'Feature' as const,
+          properties: { vehicle_id: route.vehicle_id, color: routeColor(i) },
+          geometry: { type: 'LineString' as const, coordinates },
+        },
+      ]
+    }),
+  }
+}
+
+/** Paradas de un plan guardado, con el color de su ruta y su número de orden. */
+export function savedStopPoints(plan: PlanDetail): FeatureCollection<Point, StopProps> {
+  return {
+    type: 'FeatureCollection',
+    features: plan.routes.flatMap((route, i) =>
+      route.stops.map((stop) => ({
+        type: 'Feature' as const,
+        properties: {
+          shipment_id: stop.shipment_id,
+          color: routeColor(i),
+          label: String(stop.sequence),
+          assigned: true,
+        },
+        geometry: { type: 'Point' as const, coordinates: coord(stop.location) },
+      })),
+    ),
   }
 }

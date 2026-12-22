@@ -208,3 +208,124 @@ export function updateShipmentLocation(id: string, location: LatLon): Promise<Sh
     body: JSON.stringify({ location }),
   })
 }
+
+// ---------- Flota ----------
+
+export interface Depot {
+  id: string
+  name: string
+  address: string | null
+  location: LatLon
+}
+
+export interface Vehicle {
+  id: string
+  name: string
+  plate: string | null
+  depot_id: string
+  capacity_kg: number
+  shift: TimeWindow
+  skills: string[]
+}
+
+export type DepotInput = Omit<Depot, 'id'>
+export type VehicleInput = Omit<Vehicle, 'id' | 'skills'> & { skills?: string[] }
+
+export function listDepots(): Promise<Depot[]> {
+  return request<Depot[]>('/api/depots')
+}
+
+export function createDepot(body: DepotInput): Promise<Depot> {
+  return postJson<Depot>('/api/depots', body)
+}
+
+export function listVehicles(): Promise<Vehicle[]> {
+  return request<Vehicle[]>('/api/vehicles')
+}
+
+export function createVehicle(body: VehicleInput): Promise<Vehicle> {
+  return postJson<Vehicle>('/api/vehicles', body)
+}
+
+export interface GeocodeResult {
+  location: LatLon
+  normalized_address: string
+}
+
+export function geocode(address: string): Promise<GeocodeResult> {
+  return postJson<GeocodeResult>('/api/geocode', { address })
+}
+
+// ---------- Planes guardados ----------
+
+export type PlanStatus = 'draft' | 'confirmed' | 'cancelled'
+
+export interface SavedStop {
+  sequence: number
+  shipment_id: string
+  reference: string
+  recipient_name: string
+  address: string
+  location: LatLon
+  arrival: string
+  load_after_kg: number
+}
+
+export interface SavedRoute {
+  id: string
+  vehicle_id: string
+  vehicle_name: string
+  depot_id: string
+  distance_m: number
+  duration_s: number
+  start: string
+  end: string
+  load_kg: number
+  stops: SavedStop[]
+}
+
+export interface PlanSummary {
+  id: string
+  name: string
+  service_date: string
+  status: PlanStatus
+  engine: string
+  total_distance_m: number
+  total_duration_s: number
+  route_count: number
+  stop_count: number
+  unassigned_count: number
+  created_at: string
+  confirmed_at: string | null
+}
+
+export interface PlanDetail extends PlanSummary {
+  depots: Depot[]
+  routes: SavedRoute[]
+  unassigned: { shipment_id: string; reference: string }[]
+}
+
+export function listPlans(): Promise<PlanSummary[]> {
+  return request<PlanSummary[]>('/api/plans')
+}
+
+export function getPlan(id: string): Promise<PlanDetail> {
+  return request<PlanDetail>(`/api/plans/${encodeURIComponent(id)}`)
+}
+
+/** Arma un plan con los vehículos y los envíos pendientes, y lo guarda como borrador. */
+export function createPlan(body: { service_date?: string; name?: string }): Promise<PlanDetail> {
+  return postJson<PlanDetail>('/api/plans', body)
+}
+
+export function confirmPlan(id: string): Promise<PlanDetail> {
+  return postJson<PlanDetail>(`/api/plans/${encodeURIComponent(id)}/confirm`, {})
+}
+
+export function cancelPlan(id: string): Promise<PlanDetail> {
+  return postJson<PlanDetail>(`/api/plans/${encodeURIComponent(id)}/cancel`, {})
+}
+
+export async function deletePlan(id: string): Promise<void> {
+  await send(`/api/plans/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}

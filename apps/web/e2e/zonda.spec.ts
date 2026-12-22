@@ -1,0 +1,171 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const EMAIL = process.env.E2E_EMAIL ?? 'admin@zonda.test'
+const PASSWORD = process.env.E2E_PASSWORD ?? ''
+const SHOTS = path.join(here, '..', 'test-results', 'capturas')
+
+test.describe.configure({ mode: 'serial' })
+
+/** Ids distintos que el mapa dibujó en una capa (lo que se ve en pantalla, no lo que hay en la base). */
+async function renderedIds(page: Page, map: string, layer: string, prop: string): Promise<string[]> {
+  return page.evaluate(
+    ({ map, layer, prop }) => {
+      const instance = window.__zondaMaps?.[map]
+      if (!instance || !instance.getLayer(layer)) return []
+      const ids = instance.queryRenderedFeatures({ layers: [layer] }).map((f) => String(f.properties?.[prop]))
+      return [...new Set(ids)].sort()
+    },
+    { map, layer, prop },
+  )
+}
+
+async function mapState(page: Page, map: string) {
+  return page.evaluate((name) => {
+    const instance = window.__zondaMaps?.[name]
+    const canvas = document.createElement('canvas')
+    return {
+      exposed: Boolean(instance),
+      styleLoaded: instance?.isStyleLoaded() ?? false,
+      loaded: instance?.loaded() ?? false,
+      moving: instance?.isMoving() ?? false,
+      webgl2: Boolean(canvas.getContext('webgl2')),
+    }
+  }, map)
+}
+
+/** Espera a que el mapa termine de cargar el estilo y las teselas y quede quieto. */
+async function waitForMapIdle(page: Page, map: string) {
+  try {
+    await page.waitForFunction(
+      (name) => {
+        const instance = window.__zondaMaps?.[name]
+        return Boolean(instance?.isStyleLoaded() && instance.loaded() && !instance.isMoving())
+      },
+      map,
+      { timeout: 45_000 },
+    )
+  } catch (error) {
+    console.log(`Estado del mapa "${map}":`, JSON.stringify(await mapState(page, map)))
+    throw error
+  }
+}
+
+async function apiToken(request: APIRequestContext): Promise<string> {
+  const response = await request.post('/api/auth/login', { form: { username: EMAIL, password: PASSWORD } })
+  expect(response.ok()).toBeTruthy()
+  return ((await response.json()) as { access_token: string }).access_token
+}
+
+async function shipmentsByReference(request: APIRequestContext) {
+  const token = await apiToken(request)
+  const response = await request.get('/api/shipments?limit=500', { headers: { Authorization: `Bearer ${token}` } })
+  expect(response.ok()).toBeTruthy()
+  const list = (await response.json()) as {
+    reference: string
+    status: string
+    location: { lat: number; lon: number }
+    location_source: string
+  }[]
+  return new Map(list.map((s) => [s.reference, s]))
+}
+
+test.beforeEach(async ({ page }) => {
+  expect(PASSWORD, 'falta E2E_PASSWORD').not.toBe('')
+  // Lo que el navegador avisa queda en el registro de la corrida, para entender una falla.
+  page.on('console', (m) => {
+    if (m.type() === 'error' || m.type() === 'warning') console.log(`[navegador ${m.type()}] ${m.text()}`)
+  })
+  page.on('pageerror', (e) => console.log(`[navegador excepción] ${e.message}`))
+  page.on('requestfailed', (r) => console.log(`[navegador pedido fallido] ${r.url()} ${r.failure()?.errorText}`))
+  await page.goto('/')
+  await page.getByLabel('Email').fill(EMAIL)
+  await page.getByLabel('Contraseña').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Ingresar' }).click()
+  await expect(page.getByRole('button', { name: 'Salir' })).toBeVisible()
+})
+
+test('carga un CSV, muestra los puntos en el mapa y guarda un punto arrastrado', async ({ page, request }) => {
+  await page.locator('input[type=file]').setInputFiles(path.join(here, 'envios.csv'))
+  await page.getByRole('button', { name: 'Cargar 5 envíos' }).click()
+  await expect(page.getByRole('row')).toHaveCount(6) // encabezado + 5 envíos
+
+  // El mapa base carga (estilo y teselas de OpenFreeMap) y dibuja los 5 puntos.
+  await waitForMapIdle(page, 'shipments')
+  await expect.poll(() => renderedIds(page, 'shipments', 'shipments', 'reference')).toEqual([
+    'E2E-01',
+    'E2E-02',
+    'E2E-03',
+    'E2E-04',
+    'E2E-05',
+  ])
+  await page.screenshot({ path: path.join(SHOTS, '1-envios-en-el-mapa.png') })
+
+  // Elegir un envío muestra su marcador arrastrable; arrastrarlo guarda la ubicación nueva.
+  const before = (await shipmentsByReference(request)).get('E2E-03')
+  expect(before?.location_source).toBe('file')
+  await page.getByRole('row', { name: /E2E-03/ }).click()
+  const marker = page.locator('.maplibregl-marker')
+  await expect(marker).toHaveCount(1)
+  await waitForMapIdle(page, 'shipments')
+
+  const box = await marker.boundingBox()
+  expect(box).not.toBeNull()
+  const x = box!.x + box!.width / 2
+  const y = box!.y + box!.height - 4
+  const saved = page.waitForResponse((r) => r.url().includes('/location') && r.request().method() === 'PUT')
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 60, y + 40, { steps: 12 })
+  await page.mouse.up()
+  expect((await saved).ok()).toBeTruthy()
+
+  const after = (await shipmentsByReference(request)).get('E2E-03')
+  expect(after?.location_source).toBe('manual')
+  expect(after?.location).not.toEqual(before?.location)
+  await page.screenshot({ path: path.join(SHOTS, '2-punto-arrastrado.png') })
+})
+
+test('carga la flota, arma un plan, lo dibuja en el mapa y lo confirma', async ({ page, request }) => {
+  await page.getByRole('button', { name: 'Flota' }).click()
+
+  const depot = page.getByRole('form', { name: 'Nuevo depósito' })
+  await depot.getByLabel('Nombre').fill('Depósito Centro')
+  await depot.getByLabel('Latitud (opcional)').fill('-32,8895')
+  await depot.getByLabel('Longitud (opcional)').fill('-68,8458')
+  await depot.getByRole('button', { name: 'Guardar depósito' }).click()
+  await expect(page.getByRole('region', { name: 'Depósitos' }).getByText('Depósito Centro')).toBeVisible()
+
+  const vehicle = page.getByRole('form', { name: 'Nuevo vehículo' })
+  await vehicle.getByLabel('Nombre').fill('Camioneta 1')
+  await vehicle.getByLabel('Capacidad (kg)').fill('100')
+  await vehicle.getByRole('button', { name: 'Guardar vehículo' }).click()
+  await expect(page.getByRole('region', { name: 'Vehículos' }).getByText('Camioneta 1')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Planes' }).click()
+  await page.getByRole('button', { name: 'Armar plan' }).click()
+
+  const detail = page.getByRole('region', { name: 'Detalle del plan' })
+  await expect(detail.getByText('Borrador')).toBeVisible()
+  await expect(detail.getByText('Camioneta 1')).toBeVisible()
+  await expect(detail.getByText(/5 paradas/)).toBeVisible()
+
+  // El mapa dibuja la ruta y las 5 paradas numeradas.
+  await waitForMapIdle(page, 'routes')
+  await expect.poll(() => renderedIds(page, 'routes', 'routes', 'vehicle_id').then((ids) => ids.length)).toBe(1)
+  await expect.poll(() => renderedIds(page, 'routes', 'stops', 'shipment_id').then((ids) => ids.length)).toBe(5)
+  await page.screenshot({ path: path.join(SHOTS, '3-plan-en-el-mapa.png') })
+
+  await detail.getByRole('button', { name: 'Confirmar plan' }).click()
+  await expect(detail.getByText('Confirmado')).toBeVisible()
+  const shipments = await shipmentsByReference(request)
+  expect([...shipments.values()].map((s) => s.status)).toEqual(Array(5).fill('planned'))
+
+  // Al volver a entrar, el plan sigue guardado.
+  await page.reload()
+  await page.getByRole('button', { name: 'Planes' }).click()
+  await expect(page.getByRole('region', { name: 'Planes guardados' }).getByText('Confirmado')).toBeVisible()
+  await page.screenshot({ path: path.join(SHOTS, '4-plan-confirmado.png') })
+})

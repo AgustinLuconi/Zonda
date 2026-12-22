@@ -148,4 +148,11 @@ def get_vehicle(vehicle_id: uuid.UUID, session: DB) -> VehicleOut:
 )
 def delete_vehicle(vehicle_id: uuid.UUID, session: DB) -> None:
     session.delete(_get_or_404(session, VehicleRow, vehicle_id, "Vehículo"))
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "El vehículo está en planes guardados: borrá esos planes antes",
+        ) from exc

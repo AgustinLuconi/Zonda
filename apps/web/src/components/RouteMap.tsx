@@ -1,4 +1,5 @@
 import {
+  LngLatBounds,
   Map as MapLibreMap,
   Marker,
   NavigationControl,
@@ -6,45 +7,80 @@ import {
   type GeoJSONSource,
   type MapLayerMouseEvent,
 } from 'maplibre-gl'
+import type { FeatureCollection, LineString, Point } from 'geojson'
 import { useEffect, useRef } from 'react'
-import type { Plan, PreviewDepot, PreviewShipment } from '../lib/api'
-import { routeLines, stopPoints } from '../lib/geojson'
+import '../lib/maplibre'
+import type { PreviewDepot } from '../lib/api'
+import { exposeMapForTests } from '../lib/e2e'
+import type { RouteProps, StopProps } from '../lib/geojson'
 
 // Mapa base libre y sin clave: https://openfreemap.org
 const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron'
+const MENDOZA: [number, number] = [-68.8458, -32.8895]
 
 interface Props {
-  depot: PreviewDepot
-  shipments: PreviewShipment[]
-  plan: Plan | null
+  depots: PreviewDepot[]
+  routes: FeatureCollection<LineString, RouteProps>
+  stops: FeatureCollection<Point, StopProps>
+  /** Si cambia, el mapa se vuelve a encuadrar sobre los depósitos y las paradas. */
+  fitKey?: string
+  /** Texto del globo al tocar una parada; por defecto, el id del envío. */
+  describeStop?: (shipmentId: string) => string
 }
 
-export function RouteMap({ depot, shipments, plan }: Props) {
+export function RouteMap({ depots, routes, stops, fitKey, describeStop }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<MapLibreMap | null>(null)
-  const latest = useRef({ depot, shipments, plan })
+  const markers = useRef<Marker[]>([])
+  const fitted = useRef<string | undefined>(undefined)
+  const ready = useRef(false)
+  const latest = useRef({ depots, routes, stops, fitKey, describeStop })
+
+  // Vuelca los datos actuales en el mapa. Se llama al terminar de cargar el estilo y cada vez
+  // que cambian los datos. No se usa isStyleLoaded(): da false mientras bajan teselas nuevas
+  // y el evento "load" no se repite, así que los datos que llegaban en ese momento se perdían.
+  const apply = useRef(() => {
+    const instance = map.current
+    if (!instance || !ready.current) return
+    const { depots: d, routes: r, stops: s, fitKey: key } = latest.current
+    instance.getSource<GeoJSONSource>('routes')?.setData(r)
+    instance.getSource<GeoJSONSource>('stops')?.setData(s)
+
+    markers.current.forEach((m) => m.remove())
+    markers.current = d.map((depot) =>
+      new Marker({ color: '#1f2937' })
+        .setLngLat([depot.location.lon, depot.location.lat])
+        .setPopup(new Popup({ offset: 24 }).setText(depot.name))
+        .addTo(instance),
+    )
+
+    if (key !== undefined && fitted.current !== key) {
+      const bounds = new LngLatBounds()
+      d.forEach((depot) => bounds.extend([depot.location.lon, depot.location.lat]))
+      s.features.forEach((f) => bounds.extend(f.geometry.coordinates as [number, number]))
+      if (!bounds.isEmpty()) instance.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 0 })
+      fitted.current = key
+    }
+  })
 
   useEffect(() => {
-    latest.current = { depot, shipments, plan }
+    latest.current = { depots, routes, stops, fitKey, describeStop }
   })
 
   useEffect(() => {
     if (!container.current) return
+    const first = latest.current.depots[0]
     const instance = new MapLibreMap({
       container: container.current,
       style: MAP_STYLE,
-      center: [depot.location.lon, depot.location.lat],
+      center: first ? [first.location.lon, first.location.lat] : MENDOZA,
       zoom: 11.5,
     })
     instance.addControl(new NavigationControl({ showCompass: false }), 'top-right')
 
     instance.on('load', () => {
-      const { depot: d, shipments: s, plan: p } = latest.current
-      instance.addSource('routes', {
-        type: 'geojson',
-        data: p ? routeLines(p, d) : { type: 'FeatureCollection', features: [] },
-      })
-      instance.addSource('stops', { type: 'geojson', data: stopPoints(s, p) })
+      instance.addSource('routes', { type: 'geojson', data: latest.current.routes })
+      instance.addSource('stops', { type: 'geojson', data: latest.current.stops })
 
       instance.addLayer({
         id: 'routes',
@@ -71,36 +107,33 @@ export function RouteMap({ depot, shipments, plan }: Props) {
         layout: { 'text-field': ['get', 'label'], 'text-size': 11, 'text-font': ['Noto Sans Bold'] },
         paint: { 'text-color': '#ffffff' },
       })
-
-      new Marker({ color: '#1f2937' })
-        .setLngLat([d.location.lon, d.location.lat])
-        .setPopup(new Popup({ offset: 24 }).setText(d.name))
-        .addTo(instance)
+      ready.current = true
+      apply.current()
     })
 
     instance.on('click', 'stops', (event: MapLayerMouseEvent) => {
       const id = event.features?.[0]?.properties?.shipment_id as string | undefined
       if (!id) return
-      new Popup().setLngLat(event.lngLat).setText(id).addTo(instance)
+      const text = latest.current.describeStop?.(id) ?? id
+      new Popup().setLngLat(event.lngLat).setText(text).addTo(instance)
     })
 
     map.current = instance
+    exposeMapForTests('routes', instance)
     return () => {
+      markers.current.forEach((m) => m.remove())
+      markers.current = []
       instance.remove()
       map.current = null
+      ready.current = false
+      exposeMapForTests('routes', null)
     }
-    // El mapa se crea una sola vez; los datos se actualizan en el efecto de abajo.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Rutas, paradas, depósitos y encuadre.
   useEffect(() => {
-    const instance = map.current
-    if (!instance?.isStyleLoaded()) return
-    const routes = instance.getSource<GeoJSONSource>('routes')
-    const stops = instance.getSource<GeoJSONSource>('stops')
-    routes?.setData(plan ? routeLines(plan, depot) : { type: 'FeatureCollection', features: [] })
-    stops?.setData(stopPoints(shipments, plan))
-  }, [depot, shipments, plan])
+    apply.current()
+  }, [depots, routes, stops, fitKey])
 
   return <div ref={container} className="h-full w-full" aria-label="Mapa de rutas" />
 }

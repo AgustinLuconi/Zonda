@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     # Provincia que se usa cuando la dirección no la dice. Vacío para buscar en todo el país.
     default_province: str | None = "Mendoza"
 
+    # Zona horaria para saber qué día es "hoy" al armar un plan.
+    timezone: str = "America/Argentina/Mendoza"
+
     cors_origins: list[str] = ["http://localhost:5173"]
 
     environment: Literal["development", "test", "production"] = "development"
