@@ -16,7 +16,7 @@ COPY alembic ./alembic
 COPY alembic.ini ./
 RUN uv sync --frozen --no-dev
 
-RUN useradd --create-home zonda
+RUN useradd --create-home zonda && mkdir -p /app/media && chown zonda /app/media
 USER zonda
 
 ENV PATH="/app/.venv/bin:$PATH"

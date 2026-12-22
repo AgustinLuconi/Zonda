@@ -70,7 +70,8 @@ Con la demo de 24 envíos, VROOM recorre unos 81 km contra 114 km del optimizado
 | POST | `/api/plans/{id}/reoptimize` | Vuelve a optimizar un borrador con sus mismos envíos |
 | PUT | `/api/vehicles/{id}/driver` | Asigna el chofer de un vehículo (solo administradores) |
 | GET | `/api/driver/route` | El chofer: su ruta confirmada del día con las paradas en orden |
-| POST | `/api/driver/stops/{id}/delivered`, `/failed`, `/reset` | El chofer marca cada parada |
+| POST | `/api/driver/stops/{id}/delivered`, `/failed`, `/reset` | El chofer marca cada parada; al entregar puede mandar foto, firma y quién recibió |
+| GET | `/api/plans/{id}/stops/{stop_id}/photo`, `/signature` | Foto o firma de una entrega, para el despacho |
 | POST | `/api/plans/{id}/confirm` | Confirma el plan: sus envíos pasan a "planificado" |
 | POST | `/api/plans/{id}/cancel` | Anula un plan confirmado: sus envíos vuelven a "pendiente" |
 
@@ -92,7 +93,13 @@ Un administrador crea al chofer en **Usuarios** (rol Chofer) y en **Flota** le a
 vehículo. Cuando el chofer entra, ve la ruta confirmada de ese día para su vehículo: las paradas
 en orden con la hora estimada, el horario en que recibe cada cliente, un botón **Cómo llegar**
 que abre la navegación en Google Maps, y los botones **Entregado** y **No se pudo entregar** (con
-el motivo). Lo que marca cambia el estado del envío en el panel y se puede deshacer. Un plan con
+el motivo). Al marcar **Entregado** puede anotar quién recibió, sacar una foto con la cámara del
+teléfono y pedir la firma en pantalla; las tres cosas son opcionales. La foto se achica en el
+teléfono antes de subirla. Lo que marca cambia el estado del envío en el panel, donde el despacho
+ve la prueba de entrega de cada parada, y se puede deshacer (deshacer borra la foto y la firma).
+
+Las fotos y firmas se guardan en la carpeta `ZONDA_MEDIA_DIR` del servidor (en Docker, el volumen
+`media`). Solo se aceptan imágenes JPEG, PNG o WebP, de hasta `ZONDA_MAX_PHOTO_MB` MB. Un plan con
 paradas ya marcadas no se puede anular.
 
 ## Pruebas
@@ -167,6 +174,6 @@ se puede sumar otro proveedor más adelante.
 - [x] Ajuste manual de un plan (mover paradas entre rutas) y recálculo
 - [ ] Optimización en segundo plano (Redis + cola de trabajos) y avisos por WebSocket
 - [x] Vista del chofer: paradas del día, navegación y entregado o no entregado
-- [ ] Prueba de entrega con foto o firma
+- [x] Prueba de entrega con foto, firma y quién recibió
 - [x] Geometría de rutas por calles en el mapa (con OSRM)
 - [ ] App del chofer en Flutter con GPS en vivo

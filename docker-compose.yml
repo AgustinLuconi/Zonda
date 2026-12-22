@@ -28,6 +28,9 @@ services:
       ZONDA_VROOM_URL: http://vroom:3000
       ZONDA_ENVIRONMENT: ${ZONDA_ENVIRONMENT:-development}
       ZONDA_JWT_SECRET: ${ZONDA_JWT_SECRET:-solo-para-desarrollo-cambiar-en-produccion}
+      ZONDA_MEDIA_DIR: /app/media
+    volumes:
+      - media:/app/media   # fotos y firmas de las entregas
     ports:
       - "8000:8000"
     depends_on:
@@ -53,3 +56,4 @@ services:
 
 volumes:
   db-data:
+  media:

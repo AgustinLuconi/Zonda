@@ -1,9 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
-import { markDelivered, markFailed, myRoute, resetStop, type DriverDay, type DriverStop } from '../lib/api'
+import {
+  driverProofPath,
+  markDelivered,
+  markFailed,
+  myRoute,
+  resetStop,
+  type DriverDay,
+  type DriverStop,
+} from '../lib/api'
+import { shrinkImage } from '../lib/images'
 import { formatKg, formatKm } from '../lib/format'
 import { driverRouteLine, driverStopPoints } from '../lib/geojson'
+import { ProofImage } from './ProofImage'
 import { RouteMap } from './RouteMap'
+import { SignaturePad } from './SignaturePad'
 
 const STATUS = {
   pending: { label: 'Pendiente', className: 'bg-stone-100 text-stone-600' },
@@ -20,6 +31,10 @@ function StopCard({ stop, next }: { stop: DriverStop; next: boolean }) {
   const queryClient = useQueryClient()
   const [reason, setReason] = useState('')
   const [asking, setAsking] = useState(false)
+  const [delivering, setDelivering] = useState(false)
+  const [receivedBy, setReceivedBy] = useState('')
+  const [photo, setPhoto] = useState<File | null>(null)
+  const [signature, setSignature] = useState<Blob | null>(null)
 
   const update = (changed: DriverStop) => {
     queryClient.setQueryData<DriverDay>(['driver-route'], (day) =>
@@ -29,8 +44,16 @@ function StopCard({ stop, next }: { stop: DriverStop; next: boolean }) {
     )
     setAsking(false)
     setReason('')
+    setDelivering(false)
+    setReceivedBy('')
+    setPhoto(null)
+    setSignature(null)
   }
-  const deliver = useMutation({ mutationFn: () => markDelivered(stop.id), onSuccess: update })
+  const deliver = useMutation({
+    mutationFn: async () =>
+      markDelivered(stop.id, { receivedBy, signature, photo: photo ? await shrinkImage(photo) : null }),
+    onSuccess: update,
+  })
   const fail = useMutation({ mutationFn: () => markFailed(stop.id, reason), onSuccess: update })
   const undo = useMutation({ mutationFn: () => resetStop(stop.id), onSuccess: update })
   const busy = deliver.isPending || fail.isPending || undo.isPending
@@ -55,6 +78,7 @@ function StopCard({ stop, next }: { stop: DriverStop; next: boolean }) {
             {stop.weight_kg > 0 && ` · ${formatKg(stop.weight_kg)}`}
           </p>
           {stop.note && <p className="mt-1 text-xs text-red-700">Motivo: {stop.note}</p>}
+          {stop.received_by && <p className="mt-1 text-xs text-emerald-800">Recibió: {stop.received_by}</p>}
         </div>
         <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${status.className}`}>{status.label}</span>
       </div>
@@ -72,7 +96,10 @@ function StopCard({ stop, next }: { stop: DriverStop; next: boolean }) {
           <button
             type="button"
             disabled={busy}
-            onClick={() => deliver.mutate()}
+            onClick={() => {
+              setDelivering((v) => !v)
+              setAsking(false)
+            }}
             className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-70"
           >
             Entregado
@@ -80,7 +107,10 @@ function StopCard({ stop, next }: { stop: DriverStop; next: boolean }) {
           <button
             type="button"
             disabled={busy}
-            onClick={() => setAsking((v) => !v)}
+            onClick={() => {
+              setAsking((v) => !v)
+              setDelivering(false)
+            }}
             className="rounded-lg border border-red-300 px-3 py-2 text-sm text-red-700 disabled:opacity-70"
           >
             No se pudo entregar
@@ -95,6 +125,54 @@ function StopCard({ stop, next }: { stop: DriverStop; next: boolean }) {
         >
           Deshacer
         </button>
+      )}
+
+      {stop.status !== 'pending' && (stop.has_photo || stop.has_signature) && (
+        <div className="mt-3 flex flex-wrap gap-3">
+          {stop.has_photo && <ProofImage path={driverProofPath(stop.id, 'photo')} alt={`Foto de ${stop.reference}`} />}
+          {stop.has_signature && (
+            <ProofImage path={driverProofPath(stop.id, 'signature')} alt={`Firma de ${stop.reference}`} />
+          )}
+        </div>
+      )}
+
+      {delivering && stop.status === 'pending' && (
+        <form
+          aria-label={`Entrega de ${stop.reference}`}
+          className="mt-3 flex flex-col gap-3 rounded-lg bg-stone-50 p-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            deliver.mutate()
+          }}
+        >
+          <label className="text-xs text-stone-500">
+            Quién recibió (opcional)
+            <input
+              value={receivedBy}
+              maxLength={120}
+              onChange={(e) => setReceivedBy(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-stone-300 px-2 py-2 text-sm text-stone-900"
+            />
+          </label>
+          <label className="text-xs text-stone-500">
+            Foto (opcional)
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
+              className="mt-1 block w-full text-sm text-stone-700"
+            />
+          </label>
+          <SignaturePad onChange={setSignature} />
+          <button
+            type="submit"
+            disabled={busy}
+            className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-70"
+          >
+            {deliver.isPending ? 'Guardando…' : 'Confirmar entrega'}
+          </button>
+        </form>
       )}
 
       {asking && stop.status === 'pending' && (

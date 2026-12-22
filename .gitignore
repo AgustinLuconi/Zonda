@@ -23,3 +23,6 @@ infra/osrm/data/
 .DS_Store
 .idea/
 .vscode/
+
+# Fotos y firmas de entregas guardadas en desarrollo
+apps/api/media/
