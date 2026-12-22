@@ -252,6 +252,38 @@ def test_full_flow(client: TestClient, admin: dict[str, str]) -> None:
     assert [p["id"] for p in listed_plans] == [plan_id]
     assert client.get(f"/api/plans/{plan_id}", headers=admin).json() == body
 
+    # Ajuste manual: el envío que no entraba se suma a la ruta. Se pasa de capacidad y avisa.
+    both = [stop["shipment_id"], body["unassigned"][0]["shipment_id"]]
+    adjusted = client.put(
+        f"/api/plans/{plan_id}/routes",
+        headers=admin,
+        json={"routes": [{"vehicle_id": route["vehicle_id"], "shipment_ids": both}]},
+    )
+    assert adjusted.status_code == 200, adjusted.text
+    adjusted_body = adjusted.json()
+    assert adjusted_body["engine"] == "manual"
+    assert adjusted_body["unassigned"] == []
+    assert [s["shipment_id"] for s in adjusted_body["routes"][0]["stops"]] == both
+    assert adjusted_body["routes"][0]["load_kg"] == 60
+    assert any("capacidad" in w for w in adjusted_body["routes"][0]["warnings"])
+
+    # Envíos repetidos o ajenos al plan se rechazan.
+    for routes in (
+        [{"vehicle_id": route["vehicle_id"], "shipment_ids": [both[0], both[0]]}],
+        [{"vehicle_id": route["vehicle_id"], "shipment_ids": [vehicle.json()["id"]]}],
+    ):
+        bad = client.put(f"/api/plans/{plan_id}/routes", headers=admin, json={"routes": routes})
+        assert bad.status_code == 422, bad.text
+
+    # Volver a optimizar deja otra vez una ruta sin avisos y un envío sin asignar.
+    reoptimized = client.post(f"/api/plans/{plan_id}/reoptimize", headers=admin)
+    assert reoptimized.status_code == 200, reoptimized.text
+    assert reoptimized.json()["routes"][0]["warnings"] == []
+    assert reoptimized.json()["unassigned_count"] == 1
+    body = reoptimized.json()
+    route = body["routes"][0]
+    stop = route["stops"][0]
+
     # Confirmar pasa el envío de la ruta a "planificado"; el que no entró sigue pendiente.
     confirmed = client.post(f"/api/plans/{plan_id}/confirm", headers=admin)
     assert confirmed.status_code == 200, confirmed.text
@@ -265,6 +297,10 @@ def test_full_flow(client: TestClient, admin: dict[str, str]) -> None:
 
     assert client.post(f"/api/plans/{plan_id}/confirm", headers=admin).status_code == 409
     assert client.delete(f"/api/plans/{plan_id}", headers=admin).status_code == 409
+    # Un plan confirmado ya no se ajusta.
+    locked = client.put(f"/api/plans/{plan_id}/routes", headers=admin, json={"routes": []})
+    assert locked.status_code == 409
+    assert client.post(f"/api/plans/{plan_id}/reoptimize", headers=admin).status_code == 409
 
     # Otro plan con el envío ya planificado no se puede confirmar.
     other = client.post(

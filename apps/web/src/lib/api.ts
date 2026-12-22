@@ -282,6 +282,8 @@ export interface SavedRoute {
   end: string
   load_kg: number
   stops: SavedStop[]
+  /** Problemas de la ruta: se pasa de capacidad, llega tarde a una parada o vuelve tarde. */
+  warnings: string[]
 }
 
 export interface PlanSummary {
@@ -328,4 +330,22 @@ export function cancelPlan(id: string): Promise<PlanDetail> {
 
 export async function deletePlan(id: string): Promise<void> {
   await send(`/api/plans/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export interface RouteAssignment {
+  vehicle_id: string
+  shipment_ids: string[]
+}
+
+/** Ajuste manual de un borrador: guarda las rutas en este orden y recalcula horarios. */
+export function updatePlanRoutes(id: string, routes: RouteAssignment[]): Promise<PlanDetail> {
+  return request<PlanDetail>(`/api/plans/${encodeURIComponent(id)}/routes`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ routes }),
+  })
+}
+
+export function reoptimizePlan(id: string): Promise<PlanDetail> {
+  return postJson<PlanDetail>(`/api/plans/${encodeURIComponent(id)}/reoptimize`, {})
 }

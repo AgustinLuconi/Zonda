@@ -120,6 +120,7 @@ describe('planes guardados', () => {
         start: '08:00',
         end: '09:00',
         load_kg: 5,
+        warnings: [],
         stops: [
           {
             sequence: 1,

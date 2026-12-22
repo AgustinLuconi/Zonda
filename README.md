@@ -65,6 +65,8 @@ Con la demo de 24 envíos, VROOM recorre unos 81 km contra 114 km del optimizado
 | POST | `/api/plans/preview` | Planifica con datos enviados en el pedido, sin guardar |
 | GET, POST | `/api/plans` | Planes guardados; POST arma uno con los vehículos y envíos pendientes |
 | GET, DELETE | `/api/plans/{id}` | Un plan con sus rutas y paradas; DELETE descarta un borrador |
+| PUT | `/api/plans/{id}/routes` | Ajuste manual de un borrador: rutas en orden; recalcula horarios |
+| POST | `/api/plans/{id}/reoptimize` | Vuelve a optimizar un borrador con sus mismos envíos |
 | POST | `/api/plans/{id}/confirm` | Confirma el plan: sus envíos pasan a "planificado" |
 | POST | `/api/plans/{id}/cancel` | Anula un plan confirmado: sus envíos vuelven a "pendiente" |
 
@@ -73,7 +75,11 @@ Con la demo de 24 envíos, VROOM recorre unos 81 km contra 114 km del optimizado
 En **Flota** se cargan los depósitos y los vehículos (solo un administrador). En **Planes**,
 **Armar plan** reparte los envíos pendientes entre los vehículos y guarda el resultado como
 borrador: rutas, paradas en orden, horario estimado de llegada y envíos que no entraron. El
-borrador se puede revisar en el mapa y confirmar o descartar. Al confirmarlo, sus envíos pasan
+borrador se puede revisar en el mapa, ajustar a mano (subir o bajar una parada, pasarla a otro
+vehículo o dejarla sin asignar) y confirmar o descartar. Con cada cambio se recalculan horarios,
+cargas y distancias sin volver a optimizar, y la ruta avisa si se pasa de capacidad, si llega
+tarde a una parada o si vuelve después del fin de la jornada. **Optimizar de nuevo** reparte
+otra vez los envíos del borrador entre todos los vehículos. Al confirmarlo, sus envíos pasan
 a "planificado" y ya no entran en otro plan; si se anula, vuelven a "pendiente".
 
 ## Pruebas
@@ -145,7 +151,7 @@ se puede sumar otro proveedor más adelante.
 - [x] Carga de envíos por CSV
 - [x] Geocodificación de direcciones con Georef y ajuste de la ubicación en el mapa
 - [x] Guardar planes, rutas y paradas; confirmar y anular
-- [ ] Ajuste manual de un plan (mover paradas entre rutas) y recálculo
+- [x] Ajuste manual de un plan (mover paradas entre rutas) y recálculo
 - [ ] Optimización en segundo plano (Redis + cola de trabajos) y avisos por WebSocket
 - [ ] Vista del chofer: paradas, navegación y prueba de entrega con foto
 - [ ] Geometría de rutas por calles en el mapa
