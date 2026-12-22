@@ -22,15 +22,35 @@ async function renderedIds(page: Page, map: string, layer: string, prop: string)
   )
 }
 
+async function mapState(page: Page, map: string) {
+  return page.evaluate((name) => {
+    const instance = window.__zondaMaps?.[name]
+    const canvas = document.createElement('canvas')
+    return {
+      exposed: Boolean(instance),
+      styleLoaded: instance?.isStyleLoaded() ?? false,
+      loaded: instance?.loaded() ?? false,
+      moving: instance?.isMoving() ?? false,
+      webgl2: Boolean(canvas.getContext('webgl2')),
+    }
+  }, map)
+}
+
+/** Espera a que el mapa termine de cargar el estilo y las teselas y quede quieto. */
 async function waitForMapIdle(page: Page, map: string) {
-  await page.waitForFunction(
-    (name) => {
-      const instance = window.__zondaMaps?.[name]
-      return Boolean(instance?.isStyleLoaded() && instance.loaded() && !instance.isMoving())
-    },
-    map,
-    { timeout: 45_000 },
-  )
+  try {
+    await page.waitForFunction(
+      (name) => {
+        const instance = window.__zondaMaps?.[name]
+        return Boolean(instance?.isStyleLoaded() && instance.loaded() && !instance.isMoving())
+      },
+      map,
+      { timeout: 45_000 },
+    )
+  } catch (error) {
+    console.log(`Estado del mapa "${map}":`, JSON.stringify(await mapState(page, map)))
+    throw error
+  }
 }
 
 async function apiToken(request: APIRequestContext): Promise<string> {
@@ -54,6 +74,12 @@ async function shipmentsByReference(request: APIRequestContext) {
 
 test.beforeEach(async ({ page }) => {
   expect(PASSWORD, 'falta E2E_PASSWORD').not.toBe('')
+  // Lo que el navegador avisa queda en el registro de la corrida, para entender una falla.
+  page.on('console', (m) => {
+    if (m.type() === 'error' || m.type() === 'warning') console.log(`[navegador ${m.type()}] ${m.text()}`)
+  })
+  page.on('pageerror', (e) => console.log(`[navegador excepción] ${e.message}`))
+  page.on('requestfailed', (r) => console.log(`[navegador pedido fallido] ${r.url()} ${r.failure()?.errorText}`))
   await page.goto('/')
   await page.getByLabel('Email').fill(EMAIL)
   await page.getByLabel('Contraseña').fill(PASSWORD)
