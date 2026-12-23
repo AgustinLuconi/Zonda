@@ -1,5 +1,5 @@
 name: zonda_chofer
-description: App del chofer de Zonda: ruta del día, entregas y ubicación en vivo.
+description: "App del chofer de Zonda con la ruta del día, las entregas y la ubicación en vivo."
 publish_to: none
 version: 0.1.0+1
 

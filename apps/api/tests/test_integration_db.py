@@ -814,3 +814,116 @@ def test_plan_jobs_in_background(client: TestClient, admin: dict[str, str]) -> N
     stuck_job = client.get(f"/api/plan-jobs/{stuck_id}", headers=admin).json()
     assert stuck_job["status"] == "failed"
     assert "interrumpió" in stuck_job["error"]
+
+
+def test_live_location_and_late_marks(client: TestClient, admin: dict[str, str]) -> None:
+    created = client.post(
+        "/api/users",
+        headers=admin,
+        json={
+            "email": "vivo.chofer@zonda.test",
+            "full_name": "Chofer En Vivo",
+            "password": "clave-chofer-vivo",
+            "role": "driver",
+        },
+    )
+    assert created.status_code == 201, created.text
+    headers = login(client, "vivo.chofer@zonda.test", "clave-chofer-vivo")
+
+    # Sin vehículo asignado no hay dónde guardar la posición.
+    assert (
+        client.post("/api/driver/location", headers=headers, json={"lat": -32.9, "lon": -68.8})
+    ).status_code == 409
+
+    depot = client.post(
+        "/api/depots",
+        headers=admin,
+        json={"name": "Depósito vivo", "location": {"lat": -32.88, "lon": -68.83}},
+    ).json()
+    vehicle = client.post(
+        "/api/vehicles",
+        headers=admin,
+        json={"name": "Furgón vivo", "depot_id": depot["id"], "capacity_kg": 300},
+    ).json()
+    assigned = client.put(
+        f"/api/vehicles/{vehicle['id']}/driver",
+        headers=admin,
+        json={"driver_id": created.json()["id"]},
+    )
+    assert assigned.status_code == 200, assigned.text
+
+    now = datetime.now(UTC)
+    sent = client.post(
+        "/api/driver/location",
+        headers=headers,
+        json={"lat": -32.9, "lon": -68.85, "accuracy_m": 8, "recorded_at": now.isoformat()},
+    )
+    assert sent.status_code == 204, sent.text
+    # Una posición vieja que llega tarde no pisa a la más nueva.
+    late = client.post(
+        "/api/driver/location",
+        headers=headers,
+        json={"lat": -33.0, "lon": -69.0, "recorded_at": (now - timedelta(minutes=5)).isoformat()},
+    )
+    assert late.status_code == 204
+
+    positions = client.get("/api/tracking/positions", headers=admin)
+    assert positions.status_code == 200, positions.text
+    mine = next(p for p in positions.json() if p["vehicle_id"] == vehicle["id"])
+    assert mine["vehicle_name"] == "Furgón vivo"
+    assert mine["driver_name"] == "Chofer En Vivo"
+    assert mine["location"] == {"lat": -32.9, "lon": -68.85}
+    assert mine["accuracy_m"] == 8
+    # El chofer no ve la flota.
+    assert client.get("/api/tracking/positions", headers=headers).status_code == 403
+
+    # Las marcas hechas sin señal guardan la hora del teléfono (y nunca una hora futura).
+    shipment = client.post(
+        "/api/shipments",
+        headers=admin,
+        json={
+            "reference": "VIVO-1",
+            "recipient_name": "Cliente",
+            "address": "Calle",
+            "location": {"lat": -32.9, "lon": -68.86},
+        },
+    ).json()
+    day = "2026-12-26"
+    plan = client.post(
+        "/api/plans",
+        headers=admin,
+        json={
+            "service_date": day,
+            "vehicle_ids": [vehicle["id"]],
+            "shipment_ids": [shipment["id"]],
+        },
+    ).json()
+    assert client.post(f"/api/plans/{plan['id']}/confirm", headers=admin).status_code == 200
+    stop = client.get("/api/driver/route", headers=headers, params={"date": day}).json()["route"][
+        "stops"
+    ][0]
+
+    earlier = now - timedelta(hours=1)
+    failed = client.post(
+        f"/api/driver/stops/{stop['id']}/failed",
+        headers=headers,
+        json={"reason": "Cerrado", "completed_at": earlier.isoformat()},
+    )
+    assert failed.status_code == 200, failed.text
+    assert datetime.fromisoformat(failed.json()["completed_at"]) == earlier
+
+    delivered = client.post(
+        f"/api/driver/stops/{stop['id']}/delivered",
+        headers=headers,
+        data={"received_by": "Portero", "completed_at": (now + timedelta(days=1)).isoformat()},
+    )
+    assert delivered.status_code == 200, delivered.text
+    assert datetime.fromisoformat(delivered.json()["completed_at"]) <= datetime.now(UTC)
+    # Mandar la misma marca otra vez (por un reintento) no da error.
+    again = client.post(
+        f"/api/driver/stops/{stop['id']}/delivered",
+        headers=headers,
+        data={"received_by": "Portero"},
+    )
+    assert again.status_code == 200
+    assert again.json()["status"] == "delivered"

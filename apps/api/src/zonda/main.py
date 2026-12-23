@@ -13,6 +13,7 @@ from zonda.api.routers import (
     plan_jobs,
     plans,
     shipments,
+    tracking,
     users,
 )
 from zonda.config import get_settings
@@ -61,6 +62,7 @@ def create_app() -> FastAPI:
         geocoding.router,
         plans.router,
         plan_jobs.router,
+        tracking.router,
     ):
         app.include_router(router, prefix="/api")
     return app

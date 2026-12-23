@@ -184,6 +184,7 @@ class DriverStopOut(BaseModel):
     received_by: str | None = None
     has_photo: bool = False
     has_signature: bool = False
+    completed_at: datetime | None = None
 
 
 class DriverRouteOut(BaseModel):
@@ -206,6 +207,34 @@ class DriverDayOut(BaseModel):
 
 class StopFailIn(BaseModel):
     reason: Annotated[str, Field(min_length=1, max_length=255)]
+    completed_at: datetime | None = Field(
+        default=None,
+        description="Cuándo se marcó en el teléfono, si se mandó más tarde por falta de señal",
+    )
+
+
+class PositionIn(BaseModel):
+    """Posición del teléfono del chofer."""
+
+    lat: Annotated[float, Field(ge=-90, le=90)]
+    lon: Annotated[float, Field(ge=-180, le=180)]
+    accuracy_m: Annotated[float | None, Field(ge=0)] = None
+    heading: Annotated[float | None, Field(ge=0, le=360)] = None
+    speed_mps: Annotated[float | None, Field(ge=0)] = None
+    recorded_at: datetime | None = Field(
+        default=None, description="Cuándo la tomó el teléfono. Por defecto, ahora."
+    )
+
+
+class VehiclePositionOut(BaseModel):
+    vehicle_id: uuid.UUID
+    vehicle_name: str
+    driver_name: str | None
+    location: LocationSchema
+    accuracy_m: float | None
+    heading: float | None
+    speed_mps: float | None
+    recorded_at: datetime
 
 
 # ---------- Envíos ----------

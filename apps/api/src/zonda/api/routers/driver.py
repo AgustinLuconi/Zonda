@@ -19,13 +19,15 @@ from zonda.api.schemas import (
     DriverRouteOut,
     DriverStopOut,
     LocationSchema,
+    PositionIn,
     StopFailIn,
     TimeWindowSchema,
     seconds_to_clock,
 )
 from zonda.config import Settings, get_settings
+from zonda.domain.models import Location
 from zonda.domain.users import Role
-from zonda.infrastructure.db.geo import from_point
+from zonda.infrastructure.db.geo import from_point, to_point
 from zonda.infrastructure.db.models import (
     PlanRouteRow,
     PlanRow,
@@ -33,6 +35,7 @@ from zonda.infrastructure.db.models import (
     PlanStopRow,
     ShipmentStatus,
     StopStatus,
+    VehiclePositionRow,
     VehicleRow,
 )
 from zonda.infrastructure.db.session import get_session
@@ -66,6 +69,7 @@ def _stop_out(stop: PlanStopRow) -> DriverStopOut:
         received_by=stop.received_by,
         has_photo=stop.photo_path is not None,
         has_signature=stop.signature_path is not None,
+        completed_at=stop.completed_at,
     )
 
 
@@ -152,12 +156,26 @@ def _clear_proof(stop: PlanStopRow, media: MediaStore) -> None:
     stop.received_by = None
 
 
+def when(value: datetime | None) -> datetime:
+    """Hora que mandó el teléfono, o ahora. Nunca en el futuro; sin zona se toma como UTC."""
+    now = datetime.now(UTC)
+    if value is None:
+        return now
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return min(value, now)
+
+
 def _finish(
-    session: Session, stop: PlanStopRow, outcome: StopStatus, note: str | None
+    session: Session,
+    stop: PlanStopRow,
+    outcome: StopStatus,
+    note: str | None,
+    completed_at: datetime | None = None,
 ) -> DriverStopOut:
     stop.status = outcome
     stop.note = note
-    stop.completed_at = None if outcome is StopStatus.PENDING else datetime.now(UTC)
+    stop.completed_at = None if outcome is StopStatus.PENDING else when(completed_at)
     stop.shipment.status = {
         StopStatus.PENDING: ShipmentStatus.PLANNED,
         StopStatus.DELIVERED: ShipmentStatus.DELIVERED,
@@ -186,8 +204,15 @@ def mark_delivered(
     received_by: Annotated[str | None, Form(max_length=120)] = None,
     photo: Annotated[UploadFile | None, File(description="Foto de la entrega")] = None,
     signature: Annotated[UploadFile | None, File(description="Firma (PNG)")] = None,
+    completed_at: Annotated[
+        datetime | None,
+        Form(description="Cuándo se marcó en el teléfono, si se manda más tarde sin señal"),
+    ] = None,
 ) -> DriverStopOut:
-    """Marca la parada como entregada. Opcional: quién recibió, una foto y la firma."""
+    """Marca la parada como entregada. Opcional: quién recibió, una foto y la firma.
+
+    Se puede mandar de nuevo sin problema: la última marca reemplaza a la anterior.
+    """
     max_photo = settings.max_photo_mb * 1024 * 1024
     photo_bytes = _read(photo, max_photo)
     signature_bytes = _read(signature, MAX_SIGNATURE_BYTES)
@@ -215,7 +240,7 @@ def mark_delivered(
     stop.photo_path = photo_path
     stop.signature_path = signature_path
     stop.received_by = received_by.strip() if received_by and received_by.strip() else None
-    return _finish(session, stop, StopStatus.DELIVERED, None)
+    return _finish(session, stop, StopStatus.DELIVERED, None, completed_at)
 
 
 @router.post("/stops/{stop_id}/failed", response_model=DriverStopOut)
@@ -224,7 +249,7 @@ def mark_failed(
 ) -> DriverStopOut:
     stop = _own_stop(session, stop_id, user.id)
     _clear_proof(stop, media)
-    return _finish(session, stop, StopStatus.FAILED, body.reason.strip())
+    return _finish(session, stop, StopStatus.FAILED, body.reason.strip(), body.completed_at)
 
 
 @router.post("/stops/{stop_id}/reset", response_model=DriverStopOut)
@@ -249,3 +274,35 @@ def my_proof(
     if relative is None or not media.path(relative).is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Esa entrega no tiene ese archivo")
     return FileResponse(media.path(relative), media_type=media_type(relative))
+
+
+@router.post("/location", status_code=status.HTTP_204_NO_CONTENT)
+def report_location(body: PositionIn, session: DB, user: CurrentUser) -> None:
+    """Guarda la posición del teléfono como la última del vehículo del chofer.
+
+    Si llega una posición más vieja que la guardada (por ejemplo, mandada tarde por falta de
+    señal), se ignora.
+    """
+    vehicle = session.scalars(
+        select(VehicleRow).where(VehicleRow.driver_id == uuid.UUID(user.id))
+    ).first()
+    if vehicle is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "No tenés un vehículo asignado")
+
+    recorded = when(body.recorded_at)
+    current = session.get(VehiclePositionRow, vehicle.id, with_for_update=True)
+    if current is not None and current.recorded_at >= recorded:
+        session.rollback()
+        return
+    point = to_point(Location(lat=body.lat, lon=body.lon))
+    if current is None:
+        current = VehiclePositionRow(vehicle_id=vehicle.id, location=point)
+        session.add(current)
+    current.driver_id = uuid.UUID(user.id)
+    current.location = point
+    current.accuracy_m = body.accuracy_m
+    current.heading = body.heading
+    current.speed_mps = body.speed_mps
+    current.recorded_at = recorded
+    current.received_at = datetime.now(UTC)
+    session.commit()
