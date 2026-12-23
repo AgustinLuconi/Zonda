@@ -81,7 +81,7 @@ services:
     restart: unless-stopped
 
   osrm:
-    image: osrm/osrm-backend:v5.27.1
+    image: ghcr.io/project-osrm/osrm-backend:v26.9.0-debian
     command: osrm-routed --algorithm mld --max-table-size 1000 /data/mendoza.osrm
     volumes:
       - ./infra/osrm/data:/data:ro
