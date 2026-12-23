@@ -480,3 +480,36 @@ export function updatePlanRoutes(id: string, routes: RouteAssignment[]): Promise
 export function reoptimizePlan(id: string): Promise<PlanDetail> {
   return postJson<PlanDetail>(`/api/plans/${encodeURIComponent(id)}/reoptimize`, {})
 }
+
+// ---------- Cálculo en segundo plano ----------
+
+export type JobStatus = 'queued' | 'running' | 'done' | 'failed'
+
+export interface PlanJob {
+  id: string
+  kind: 'create' | 'reoptimize'
+  status: JobStatus
+  plan_id: string | null
+  error: string | null
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+}
+
+/** Deja en la cola el cálculo de un plan nuevo con los vehículos y los envíos pendientes. */
+export function createPlanJob(body: { service_date?: string; name?: string }): Promise<PlanJob> {
+  return postJson<PlanJob>('/api/plan-jobs', { kind: 'create', ...body })
+}
+
+/** Deja en la cola volver a optimizar un borrador. */
+export function reoptimizePlanJob(planId: string): Promise<PlanJob> {
+  return postJson<PlanJob>('/api/plan-jobs', { kind: 'reoptimize', plan_id: planId })
+}
+
+export function getPlanJob(id: string): Promise<PlanJob> {
+  return request<PlanJob>(`/api/plan-jobs/${encodeURIComponent(id)}`)
+}
+
+export function isJobFinished(job: PlanJob): boolean {
+  return job.status === 'done' || job.status === 'failed'
+}

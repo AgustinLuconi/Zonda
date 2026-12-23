@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from datetime import date, datetime
 from functools import lru_cache
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -58,3 +60,8 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def today(settings: Settings) -> date:
+    """El día de hoy en la zona horaria del reparto."""
+    return datetime.now(ZoneInfo(settings.timezone)).date()

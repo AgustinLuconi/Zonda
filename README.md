@@ -37,12 +37,13 @@ sin tocar el resto.
 
 ```bash
 cp .env.example .env
-docker compose up -d db api      # PostGIS + API en http://localhost:8000/docs
+docker compose up -d db api worker   # PostGIS, API en http://localhost:8000/docs y el proceso de segundo plano
 docker compose exec api zonda create-admin --email vos@empresa.com --name "Tu Nombre"
 cd apps/web && npm install && npm run dev   # panel en http://localhost:5173
 ```
 
-Sin Docker para la API: `cd apps/api && uv sync && uv run alembic upgrade head && uv run uvicorn zonda.main:app --reload`.
+Sin Docker para la API: `cd apps/api && uv sync && uv run alembic upgrade head && uv run uvicorn zonda.main:app --reload`,
+y en otra terminal `uv run zonda worker` para que se calculen los planes que arma el panel.
 
 Para usar calles reales y el optimizador VROOM, seguí [infra/osrm/README.md](infra/osrm/README.md).
 Con OSRM activo, el mapa dibuja cada ruta por las calles; sin OSRM une las paradas en línea recta.
@@ -72,6 +73,8 @@ Con la demo de 24 envíos, VROOM recorre unos 81 km contra 114 km del optimizado
 | GET | `/api/driver/route` | El chofer: su ruta confirmada del día con las paradas en orden |
 | POST | `/api/driver/stops/{id}/delivered`, `/failed`, `/reset` | El chofer marca cada parada; al entregar puede mandar foto, firma y quién recibió |
 | GET | `/api/plans/{id}/stops/{stop_id}/photo`, `/signature` | Foto o firma de una entrega, para el despacho |
+| POST | `/api/plan-jobs` | Deja en la cola armar un plan o re-optimizar un borrador; responde enseguida |
+| GET | `/api/plan-jobs/{id}` | Estado de ese cálculo: en cola, calculando, listo (con el plan) o con error |
 | POST | `/api/plans/{id}/confirm` | Confirma el plan: sus envíos pasan a "planificado" |
 | POST | `/api/plans/{id}/cancel` | Anula un plan confirmado: sus envíos vuelven a "pendiente" |
 
@@ -86,6 +89,16 @@ cargas y distancias sin volver a optimizar, y la ruta avisa si se pasa de capaci
 tarde a una parada o si vuelve después del fin de la jornada. **Optimizar de nuevo** reparte
 otra vez los envíos del borrador entre todos los vehículos. Al confirmarlo, sus envíos pasan
 a "planificado" y ya no entran en otro plan; si se anula, vuelven a "pendiente".
+
+## Cálculo en segundo plano
+
+Con muchos envíos, optimizar puede tardar. Por eso el panel no calcula en el momento: deja el
+pedido en una cola (la tabla `plan_jobs` de PostgreSQL, sin Redis) y un proceso aparte,
+`zonda worker`, lo calcula. El panel consulta cada segundo y abre el plan cuando está listo;
+mientras tanto se puede seguir usando. Pueden correr varios procesos a la vez: cada uno toma un
+pedido distinto. Si uno se corta a mitad de un cálculo, el siguiente que arranque marca ese
+pedido como interrumpido. `POST /api/plans` y `POST /api/plans/{id}/reoptimize` siguen
+calculando en el momento, para integraciones con pocos envíos.
 
 ## Vista del chofer
 
@@ -172,7 +185,7 @@ se puede sumar otro proveedor más adelante.
 - [x] Geocodificación de direcciones con Georef y ajuste de la ubicación en el mapa
 - [x] Guardar planes, rutas y paradas; confirmar y anular
 - [x] Ajuste manual de un plan (mover paradas entre rutas) y recálculo
-- [ ] Optimización en segundo plano (Redis + cola de trabajos) y avisos por WebSocket
+- [x] Optimización en segundo plano (cola en PostgreSQL y proceso aparte) con aviso al terminar
 - [x] Vista del chofer: paradas del día, navegación y entregado o no entregado
 - [x] Prueba de entrega con foto, firma y quién recibió
 - [x] Geometría de rutas por calles en el mapa (con OSRM)

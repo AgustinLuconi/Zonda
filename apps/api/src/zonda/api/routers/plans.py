@@ -5,11 +5,10 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Literal
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from zonda.api.auth import CurrentUser, Staff
@@ -30,8 +29,7 @@ from zonda.api.schemas import (
     seconds_to_clock,
 )
 from zonda.application.planning import PlanRoutes
-from zonda.config import Settings, get_settings
-from zonda.domain import models as dm
+from zonda.config import Settings, get_settings, today
 from zonda.domain.ports import RouteGeometryProvider
 from zonda.infrastructure.db.geo import from_point
 from zonda.infrastructure.db.models import (
@@ -43,15 +41,18 @@ from zonda.infrastructure.db.models import (
     ShipmentRow,
     ShipmentStatus,
     StopStatus,
-    VehicleRow,
+)
+from zonda.infrastructure.db.plan_service import (
+    PlanError,
+    build_plan,
+    reoptimize_plan,
+    route_geometries,
 )
 from zonda.infrastructure.db.repositories import (
-    Geometries,
     load_problem,
     plan_all_shipment_ids,
     plan_shipment_ids,
     replace_plan_routes,
-    save_plan,
 )
 from zonda.infrastructure.db.session import get_session
 from zonda.infrastructure.media import MediaStore, media_type
@@ -91,19 +92,6 @@ def _summary(row: PlanRow) -> PlanSummaryOut:
         created_at=row.created_at,
         confirmed_at=row.confirmed_at,
     )
-
-
-def _geometries(
-    problem: dm.RoutingProblem, plan: dm.Plan, provider: RouteGeometryProvider
-) -> Geometries:
-    """Recorrido por calles de cada ruta: depósito, paradas en orden y vuelta al depósito."""
-    vehicles = {v.id: v for v in problem.vehicles}
-    result: dict[str, list[tuple[float, float]] | None] = {}
-    for route in plan.routes:
-        depot = problem.depot(vehicles[route.vehicle_id].depot_id).location
-        points = [depot, *(s.location for s in route.stops), depot]
-        result[route.vehicle_id] = provider.geometry(points)
-    return result
 
 
 def _route_warnings(route: PlanRouteRow) -> list[str]:
@@ -234,36 +222,22 @@ def create_plan(
     settings: Annotated[Settings, Depends(get_settings)],
     geometry: Geometry,
 ) -> PlanDetailOut:
-    """Arma las rutas con lo guardado y las deja como borrador para revisar."""
-    has_vehicles = session.scalar(select(func.count()).select_from(VehicleRow))
-    if not has_vehicles:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "Primero cargá al menos un depósito y un vehículo",
+    """Arma las rutas en el momento y las deja como borrador. Para planes grandes: /plan-jobs."""
+    try:
+        plan_id = build_plan(
+            session,
+            planner,
+            geometry,
+            vehicle_ids=body.vehicle_ids,
+            shipment_ids=body.shipment_ids,
+            service_date=body.service_date or today(settings),
+            name=body.name,
+            created_by_id=uuid.UUID(user.id),
         )
-    problem = load_problem(session, body.vehicle_ids, body.shipment_ids)
-    if not problem.vehicles:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "Ninguno de los vehículos elegidos existe"
-        )
-    if not problem.shipments:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "No hay envíos pendientes para planificar"
-        )
-
-    service_date = body.service_date or datetime.now(ZoneInfo(settings.timezone)).date()
-    name = body.name or f"Reparto del {service_date:%d/%m/%Y}"
-    plan = planner.execute(problem)
-    row = save_plan(
-        session,
-        plan,
-        geometries=_geometries(problem, plan, geometry),
-        name=name,
-        service_date=service_date,
-        created_by_id=uuid.UUID(user.id),
-    )
+    except PlanError as exc:
+        raise HTTPException(exc.status, exc.message) from exc
     session.commit()
-    return _detail(session, _get_plan(session, row.id))
+    return _detail(session, _get_plan(session, plan_id))
 
 
 @router.get("/{plan_id}", response_model=PlanDetailOut)
@@ -309,26 +283,20 @@ def update_routes(
         )
     assignment = [(str(r.vehicle_id), [str(s) for s in r.shipment_ids]) for r in body.routes]
     plan = planner.evaluate(problem, assignment)
-    replace_plan_routes(session, row, plan, _geometries(problem, plan, geometry))
+    replace_plan_routes(session, row, plan, route_geometries(problem, plan, geometry))
     session.commit()
     return _detail(session, _get_plan(session, plan_id))
 
 
 @router.post("/{plan_id}/reoptimize", response_model=PlanDetailOut)
-def reoptimize_plan(
+def reoptimize(
     plan_id: uuid.UUID, planner: Planner, session: DB, geometry: Geometry
 ) -> PlanDetailOut:
-    """Vuelve a optimizar un borrador con sus mismos envíos y todos los vehículos."""
-    row = _get_plan(session, plan_id, lock=True)
-    _require_draft(row)
-    problem = load_problem(session, None, plan_all_shipment_ids(row))
-    if not problem.vehicles:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "Primero cargá al menos un depósito y un vehículo",
-        )
-    plan = planner.execute(problem)
-    replace_plan_routes(session, row, plan, _geometries(problem, plan, geometry))
+    """Vuelve a optimizar un borrador en el momento, con sus mismos envíos y todos los vehículos."""
+    try:
+        reoptimize_plan(session, planner, geometry, plan_id)
+    except PlanError as exc:
+        raise HTTPException(exc.status, exc.message) from exc
     session.commit()
     return _detail(session, _get_plan(session, plan_id))
 

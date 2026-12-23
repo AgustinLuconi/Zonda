@@ -338,6 +338,34 @@ class PlanPreviewIn(BaseModel):
         )
 
 
+class PlanJobIn(BaseModel):
+    """Pedido de cálculo en segundo plano: armar un plan nuevo o re-optimizar un borrador."""
+
+    kind: Literal["create", "reoptimize"] = "create"
+    plan_id: uuid.UUID | None = Field(default=None, description="Solo para reoptimize")
+    name: Annotated[str | None, Field(max_length=120)] = None
+    service_date: date | None = None
+    vehicle_ids: list[uuid.UUID] | None = None
+    shipment_ids: list[uuid.UUID] | None = None
+
+    @model_validator(mode="after")
+    def _plan_for_reoptimize(self) -> PlanJobIn:
+        if self.kind == "reoptimize" and self.plan_id is None:
+            raise ValueError("Para re-optimizar hace falta plan_id")
+        return self
+
+
+class PlanJobOut(BaseModel):
+    id: uuid.UUID
+    kind: Literal["create", "reoptimize"]
+    status: Literal["queued", "running", "done", "failed"]
+    plan_id: uuid.UUID | None
+    error: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
 class PlanCreate(BaseModel):
     """Armar un plan con lo guardado. Sin listas, usa todos los vehículos y envíos pendientes."""
 

@@ -145,7 +145,9 @@ test('carga la flota, arma un plan, lo dibuja en el mapa y lo confirma', async (
   await expect(page.getByRole('region', { name: 'Vehículos' }).getByText('Camioneta 1')).toBeVisible()
 
   await page.getByRole('button', { name: 'Planes' }).click()
+  // El plan se calcula en segundo plano y aparece cuando el proceso termina.
   await page.getByRole('button', { name: 'Armar plan' }).click()
+  await expect(page.getByText('El plan está listo.')).toBeVisible()
 
   const detail = page.getByRole('region', { name: 'Detalle del plan' })
   await expect(detail.getByText('Borrador')).toBeVisible()
@@ -157,6 +159,10 @@ test('carga la flota, arma un plan, lo dibuja en el mapa y lo confirma', async (
   await expect.poll(() => renderedIds(page, 'routes', 'routes', 'vehicle_id').then((ids) => ids.length)).toBe(1)
   await expect.poll(() => renderedIds(page, 'routes', 'stops', 'shipment_id').then((ids) => ids.length)).toBe(5)
   await page.screenshot({ path: path.join(SHOTS, '3-plan-en-el-mapa.png') })
+
+  await detail.getByRole('button', { name: 'Optimizar de nuevo' }).click()
+  await expect(page.getByText('El plan se volvió a optimizar.')).toBeVisible()
+  await expect(detail.getByText(/5 paradas/)).toBeVisible()
 
   // Ajuste manual: sacar una parada de la ruta, volver a asignarla (queda última) y subirla.
   const routeCard = detail

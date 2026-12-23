@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -18,11 +19,17 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from alembic import command
 from zonda.api.deps import get_geocoder, get_geometry_provider
+from zonda.application.planning import PlanRoutes
 from zonda.cli import create_admin
 from zonda.config import get_settings
 from zonda.domain.geocoding import GeocodeMatch, GeocodeQuery, GeocodeResult
 from zonda.domain.models import Location
+from zonda.infrastructure.db.jobs import fail_stale, run_pending
+from zonda.infrastructure.db.models import JobKind, JobStatus, PlanJobRow
 from zonda.infrastructure.db.session import get_engine, get_session, get_sessionmaker
+from zonda.infrastructure.optimization.greedy import GreedyOptimizer
+from zonda.infrastructure.routing.geometry import NoGeometry
+from zonda.infrastructure.routing.haversine import HaversineMatrixProvider
 from zonda.main import create_app
 
 DATABASE_URL = os.environ.get("ZONDA_TEST_DATABASE_URL")
@@ -173,6 +180,7 @@ def test_everything_requires_login(client: TestClient) -> None:
         "/api/vehicles",
         "/api/shipments",
         "/api/plans",
+        "/api/plan-jobs/00000000-0000-0000-0000-000000000000",
         "/api/users",
         "/api/auth/me",
     ):
@@ -694,3 +702,115 @@ def test_plan_saves_street_geometry(client: TestClient, admin: dict[str, str]) -
         client.delete(f"/api/plans/{plan['id']}", headers=admin)
     finally:
         del app.dependency_overrides[get_geometry_provider]  # type: ignore[attr-defined]
+
+
+def test_plan_jobs_in_background(client: TestClient, admin: dict[str, str]) -> None:
+    assert DATABASE_URL is not None
+    factory = sessionmaker(bind=create_engine(DATABASE_URL), expire_on_commit=False)
+    planner = PlanRoutes(HaversineMatrixProvider(), GreedyOptimizer())
+
+    depot = client.post(
+        "/api/depots",
+        headers=admin,
+        json={"name": "Depósito cola", "location": {"lat": -32.88, "lon": -68.84}},
+    ).json()
+    vehicle = client.post(
+        "/api/vehicles",
+        headers=admin,
+        json={"name": "Camión cola", "depot_id": depot["id"], "capacity_kg": 500},
+    ).json()
+    shipment_ids = [
+        client.post(
+            "/api/shipments",
+            headers=admin,
+            json={
+                "reference": f"COLA-{i}",
+                "recipient_name": "Cliente",
+                "address": "Calle",
+                "location": {"lat": -32.9 - i / 100, "lon": -68.85},
+            },
+        ).json()["id"]
+        for i in (1, 2)
+    ]
+    request = {
+        "service_date": "2026-12-30",
+        "vehicle_ids": [vehicle["id"]],
+        "shipment_ids": shipment_ids,
+    }
+
+    # El pedido queda en cola y vuelve enseguida, sin calcular nada.
+    queued = client.post("/api/plan-jobs", headers=admin, json=request)
+    assert queued.status_code == 202, queued.text
+    job = queued.json()
+    assert job["status"] == "queued" and job["plan_id"] is None
+
+    # El proceso de segundo plano lo calcula y el plan queda guardado como borrador.
+    assert run_pending(factory, planner, NoGeometry()) == 1
+    done = client.get(f"/api/plan-jobs/{job['id']}", headers=admin).json()
+    assert done["status"] == "done", done
+    assert done["finished_at"] is not None
+    plan = client.get(f"/api/plans/{done['plan_id']}", headers=admin).json()
+    assert plan["status"] == "draft"
+    assert plan["service_date"] == "2026-12-30"
+    assert plan["stop_count"] == 2
+
+    # Re-optimizar en segundo plano; un segundo pedido igual no duplica el cálculo.
+    again = client.post(
+        "/api/plan-jobs", headers=admin, json={"kind": "reoptimize", "plan_id": plan["id"]}
+    ).json()
+    same = client.post(
+        "/api/plan-jobs", headers=admin, json={"kind": "reoptimize", "plan_id": plan["id"]}
+    ).json()
+    assert same["id"] == again["id"]
+    assert run_pending(factory, planner, NoGeometry()) == 1
+    assert client.get(f"/api/plan-jobs/{again['id']}", headers=admin).json()["status"] == "done"
+
+    # Si el plan se confirma antes de que el proceso llegue, el cálculo falla con un motivo claro.
+    late = client.post(
+        "/api/plan-jobs", headers=admin, json={"kind": "reoptimize", "plan_id": plan["id"]}
+    ).json()
+    assert client.post(f"/api/plans/{plan['id']}/confirm", headers=admin).status_code == 200
+    assert run_pending(factory, planner, NoGeometry()) == 1
+    failed = client.get(f"/api/plan-jobs/{late['id']}", headers=admin).json()
+    assert failed["status"] == "failed"
+    assert "borrador" in failed["error"]
+
+    # Lo que se puede revisar antes de encolar se rechaza enseguida.
+    no_plan = client.post("/api/plan-jobs", headers=admin, json={"kind": "reoptimize"})
+    assert no_plan.status_code == 422
+    missing = client.post(
+        "/api/plan-jobs",
+        headers=admin,
+        json={"kind": "reoptimize", "plan_id": "00000000-0000-0000-0000-000000000000"},
+    )
+    assert missing.status_code == 404
+    confirmed = client.post(
+        "/api/plan-jobs", headers=admin, json={"kind": "reoptimize", "plan_id": plan["id"]}
+    )
+    assert confirmed.status_code == 409
+    nothing = client.post(
+        "/api/plan-jobs",
+        headers=admin,
+        json={"shipment_ids": ["00000000-0000-0000-0000-000000000000"]},
+    )
+    assert nothing.status_code == 422
+    assert (
+        client.get("/api/plan-jobs/00000000-0000-0000-0000-000000000000", headers=admin).status_code
+        == 404
+    )
+
+    # Un cálculo que quedó "running" de un proceso cortado se marca como fallido.
+    with factory() as session:
+        stuck = PlanJobRow(
+            kind=JobKind.CREATE,
+            status=JobStatus.RUNNING,
+            params={},
+            started_at=datetime.now(UTC) - timedelta(hours=1),
+        )
+        session.add(stuck)
+        session.commit()
+        stuck_id = stuck.id
+    assert fail_stale(factory, timedelta(minutes=15)) == 1
+    stuck_job = client.get(f"/api/plan-jobs/{stuck_id}", headers=admin).json()
+    assert stuck_job["status"] == "failed"
+    assert "interrumpió" in stuck_job["error"]
