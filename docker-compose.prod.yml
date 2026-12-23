@@ -110,7 +110,8 @@ services:
       - media:/media:ro
       - ./backups:/backups
     depends_on:
-      db:
+      # Espera a la API, que crea o actualiza las tablas al arrancar.
+      api:
         condition: service_healthy
     restart: unless-stopped
 
