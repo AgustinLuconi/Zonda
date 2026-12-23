@@ -193,6 +193,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpAndSettle();
+    printOnFailure('cola: ${local.queue.length}');
+    expect(find.text('Hay marcas sin mandar'), findsNothing);
     expect(find.text('Entrar'), findsOneWidget);
     expect(local.queue, isEmpty);
   });

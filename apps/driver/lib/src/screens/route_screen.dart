@@ -73,7 +73,7 @@ class _RouteScreenState extends State<RouteScreen> {
       );
       if (ok != true) return;
     }
-    await _route.stopLocation();
+    // Al salir se cierra esta pantalla, que corta la ubicación y los reintentos.
     await _route.outbox.clear();
     await widget.session.signOut();
   }
