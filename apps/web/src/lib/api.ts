@@ -301,6 +301,9 @@ export interface DriverStop {
   weight_kg: number
   status: StopStatus
   note: string | null
+  received_by: string | null
+  has_photo: boolean
+  has_signature: boolean
 }
 
 export interface DriverRoute {
@@ -325,8 +328,38 @@ export function myRoute(date?: string): Promise<DriverDay> {
   return request<DriverDay>(`/api/driver/route${date ? `?date=${date}` : ''}`)
 }
 
-export function markDelivered(stopId: string): Promise<DriverStop> {
-  return postJson<DriverStop>(`/api/driver/stops/${encodeURIComponent(stopId)}/delivered`, {})
+export interface DeliveryProof {
+  receivedBy?: string
+  photo?: Blob | null
+  signature?: Blob | null
+}
+
+/** Marca la parada como entregada, con la prueba de entrega que haya (todo opcional). */
+export function markDelivered(stopId: string, proof: DeliveryProof = {}): Promise<DriverStop> {
+  const form = new FormData()
+  if (proof.receivedBy?.trim()) form.append('received_by', proof.receivedBy.trim())
+  if (proof.photo) form.append('photo', proof.photo, 'foto.jpg')
+  if (proof.signature) form.append('signature', proof.signature, 'firma.png')
+  return request<DriverStop>(`/api/driver/stops/${encodeURIComponent(stopId)}/delivered`, {
+    method: 'POST',
+    body: form,
+  })
+}
+
+export type ProofKind = 'photo' | 'signature'
+
+export function driverProofPath(stopId: string, kind: ProofKind): string {
+  return `/api/driver/stops/${encodeURIComponent(stopId)}/${kind}`
+}
+
+export function planProofPath(planId: string, stopId: string, kind: ProofKind): string {
+  return `/api/plans/${encodeURIComponent(planId)}/stops/${encodeURIComponent(stopId)}/${kind}`
+}
+
+/** Baja una imagen protegida (con el token de la sesión) y la devuelve como blob. */
+export async function fetchImage(path: string): Promise<Blob> {
+  const response = await send(path)
+  return response.blob()
 }
 
 export function markFailed(stopId: string, reason: string): Promise<DriverStop> {
@@ -351,6 +384,7 @@ export function geocode(address: string): Promise<GeocodeResult> {
 export type PlanStatus = 'draft' | 'confirmed' | 'cancelled'
 
 export interface SavedStop {
+  id: string
   sequence: number
   shipment_id: string
   reference: string
@@ -361,6 +395,9 @@ export interface SavedStop {
   load_after_kg: number
   status: StopStatus
   note: string | null
+  received_by: string | null
+  has_photo: boolean
+  has_signature: boolean
 }
 
 export interface SavedRoute {

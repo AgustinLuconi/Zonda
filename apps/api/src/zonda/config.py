@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     # Provincia que se usa cuando la dirección no la dice. Vacío para buscar en todo el país.
     default_province: str | None = "Mendoza"
 
+    # Carpeta donde se guardan las fotos y firmas de las entregas.
+    media_dir: str = "media"
+    # Tamaño máximo de una foto de entrega, en MB.
+    max_photo_mb: int = 8
+
     # Zona horaria para saber qué día es "hoy" al armar un plan.
     timezone: str = "America/Argentina/Mendoza"
 

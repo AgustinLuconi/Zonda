@@ -11,6 +11,7 @@ from zonda.config import Settings, get_settings
 from zonda.domain.geocoding import Geocoder
 from zonda.domain.ports import RouteGeometryProvider, RouteOptimizer, TravelMatrixProvider
 from zonda.infrastructure.geocoding.georef import DisabledGeocoder, GeorefGeocoder
+from zonda.infrastructure.media import MediaStore
 from zonda.infrastructure.optimization.greedy import GreedyOptimizer
 from zonda.infrastructure.optimization.vroom import VroomOptimizer
 from zonda.infrastructure.routing.geometry import NoGeometry, OsrmGeometryProvider
@@ -51,3 +52,7 @@ def get_geocoder(settings: Annotated[Settings, Depends(get_settings)]) -> Geocod
     if settings.geocoder == "georef":
         return GeorefGeocoder(settings.georef_url, settings.default_province)
     return DisabledGeocoder()
+
+
+def get_media_store(settings: Annotated[Settings, Depends(get_settings)]) -> MediaStore:
+    return MediaStore(settings.media_dir)

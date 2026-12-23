@@ -126,6 +126,7 @@ describe('planes guardados', () => {
         geometry: null,
         stops: [
           {
+            id: 'st1',
             sequence: 1,
             shipment_id: 's1',
             reference: 'A',
@@ -136,8 +137,12 @@ describe('planes guardados', () => {
             load_after_kg: 3,
             status: 'pending',
             note: null,
+            received_by: null,
+            has_photo: false,
+            has_signature: false,
           },
           {
+            id: 'st2',
             sequence: 2,
             shipment_id: 's2',
             reference: 'B',
@@ -148,6 +153,9 @@ describe('planes guardados', () => {
             load_after_kg: 0,
             status: 'pending',
             note: null,
+            received_by: null,
+            has_photo: false,
+            has_signature: false,
           },
         ],
       },
@@ -201,6 +209,9 @@ describe('vista del chofer', () => {
       weight_kg: 1,
       status,
       note: null,
+      received_by: null,
+      has_photo: false,
+      has_signature: false,
     })),
   }
 

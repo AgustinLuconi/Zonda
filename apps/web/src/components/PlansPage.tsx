@@ -8,6 +8,7 @@ import {
   getPlan,
   listPlans,
   listVehicles,
+  planProofPath,
   reoptimizePlan,
   updatePlanRoutes,
   type PlanDetail,
@@ -17,6 +18,7 @@ import {
 import { formatDuration, formatKg, formatKm, routeColor } from '../lib/format'
 import { savedRouteLines, savedStopPoints } from '../lib/geojson'
 import { assignmentOf, moveStop, shiftStop } from '../lib/planEdit'
+import { ProofImage } from './ProofImage'
 import { RouteMap } from './RouteMap'
 
 const STATUS: Record<PlanStatus, { label: string; className: string }> = {
@@ -281,6 +283,33 @@ export function PlansPage() {
                         <span className="flex-1 text-stone-800">
                           {stop.reference} · {stop.recipient_name}
                           <span className="block text-xs text-stone-500">{stop.address}</span>
+                          {stop.status === 'delivered' && (
+                            <span className="block text-xs text-emerald-800">
+                              Entregado{stop.received_by && ` · recibió ${stop.received_by}`}
+                            </span>
+                          )}
+                          {stop.status === 'failed' && (
+                            <span className="block text-xs text-red-700">No entregado: {stop.note}</span>
+                          )}
+                          {(stop.has_photo || stop.has_signature) && (
+                            <details className="mt-1 text-xs text-stone-600">
+                              <summary className="cursor-pointer">Ver prueba de entrega</summary>
+                              <span className="mt-1 flex flex-wrap gap-2">
+                                {stop.has_photo && (
+                                  <ProofImage
+                                    path={planProofPath(plan.id, stop.id, 'photo')}
+                                    alt={`Foto de ${stop.reference}`}
+                                  />
+                                )}
+                                {stop.has_signature && (
+                                  <ProofImage
+                                    path={planProofPath(plan.id, stop.id, 'signature')}
+                                    alt={`Firma de ${stop.reference}`}
+                                  />
+                                )}
+                              </span>
+                            </details>
+                          )}
                         </span>
                         <span className="flex flex-col items-end gap-1 text-xs text-stone-500">
                           {stop.arrival}

@@ -257,6 +257,10 @@ class PlanStopRow(Base):
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     note: Mapped[str | None] = mapped_column(String(255))
+    # Prueba de entrega: quién recibió y dónde quedaron la foto y la firma (relativo a media_dir).
+    received_by: Mapped[str | None] = mapped_column(String(120))
+    photo_path: Mapped[str | None] = mapped_column(String(255))
+    signature_path: Mapped[str | None] = mapped_column(String(255))
 
     route: Mapped[PlanRouteRow] = relationship(back_populates="stops")
     shipment: Mapped[ShipmentRow] = relationship()

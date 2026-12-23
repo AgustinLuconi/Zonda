@@ -57,9 +57,10 @@ def _clear_caches() -> None:
 
 
 @pytest.fixture(scope="module")
-def client() -> Iterator[TestClient]:
+def client(tmp_path_factory: pytest.TempPathFactory) -> Iterator[TestClient]:
     assert DATABASE_URL is not None
     os.environ["ZONDA_DATABASE_URL"] = DATABASE_URL
+    os.environ["ZONDA_MEDIA_DIR"] = str(tmp_path_factory.mktemp("media"))
     _clear_caches()
 
     engine = create_engine(DATABASE_URL)
@@ -556,9 +557,32 @@ def test_driver_view(client: TestClient, admin: dict[str, str]) -> None:
     assert with_window["time_window"] == {"start": "09:00", "end": "13:00"}
 
     first, second = route["stops"]
-    delivered = client.post(f"/api/driver/stops/{first['id']}/delivered", headers=headers)
+    # Un archivo que no es imagen se rechaza y la parada sigue pendiente.
+    fake = client.post(
+        f"/api/driver/stops/{first['id']}/delivered",
+        headers=headers,
+        files={"photo": ("foto.jpg", b"<html>no soy una foto</html>", "image/jpeg")},
+    )
+    assert fake.status_code == 422, fake.text
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+    delivered = client.post(
+        f"/api/driver/stops/{first['id']}/delivered",
+        headers=headers,
+        data={"received_by": "  Portero Juan "},
+        files={
+            "photo": ("foto.png", png, "image/png"),
+            "signature": ("firma.png", png, "image/png"),
+        },
+    )
     assert delivered.status_code == 200, delivered.text
-    assert delivered.json()["status"] == "delivered"
+    body = delivered.json()
+    assert body["status"] == "delivered"
+    assert body["received_by"] == "Portero Juan"
+    assert body["has_photo"] and body["has_signature"]
+    own_photo = client.get(f"/api/driver/stops/{first['id']}/photo", headers=headers)
+    assert own_photo.status_code == 200
+    assert own_photo.content == png
+    assert own_photo.headers["content-type"] == "image/png"
     failed = client.post(
         f"/api/driver/stops/{second['id']}/failed",
         headers=headers,
@@ -574,6 +598,14 @@ def test_driver_view(client: TestClient, admin: dict[str, str]) -> None:
     assert statuses[second["reference"]] == "failed"
     detail = client.get(f"/api/plans/{plan['id']}", headers=admin).json()
     assert {s["status"] for s in detail["routes"][0]["stops"]} == {"delivered", "failed"}
+    done = next(s for s in detail["routes"][0]["stops"] if s["status"] == "delivered")
+    assert done["received_by"] == "Portero Juan"
+    assert done["id"] == first["id"]
+    staff_photo = client.get(f"/api/plans/{plan['id']}/stops/{done['id']}/signature", headers=admin)
+    assert staff_photo.status_code == 200
+    assert staff_photo.content == png
+    missing = client.get(f"/api/plans/{plan['id']}/stops/{second['id']}/photo", headers=admin)
+    assert missing.status_code == 404
 
     # Con paradas hechas, el plan ya no se anula.
     assert client.post(f"/api/plans/{plan['id']}/cancel", headers=admin).status_code == 409
@@ -604,6 +636,13 @@ def test_driver_view(client: TestClient, admin: dict[str, str]) -> None:
     other = login(client, "ruta.chofer2@zonda.test", "clave-chofer-segura")
     stolen = client.post(f"/api/driver/stops/{first['id']}/reset", headers=other)
     assert stolen.status_code == 404
+    assert client.get(f"/api/driver/stops/{first['id']}/photo", headers=other).status_code == 404
+
+    # Deshacer la entrega borra la foto y la firma.
+    undone = client.post(f"/api/driver/stops/{first['id']}/reset", headers=headers).json()
+    assert not undone["has_photo"] and not undone["has_signature"]
+    assert undone["received_by"] is None
+    assert client.get(f"/api/driver/stops/{first['id']}/photo", headers=headers).status_code == 404
 
 
 def test_plan_saves_street_geometry(client: TestClient, admin: dict[str, str]) -> None:

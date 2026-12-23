@@ -181,6 +181,9 @@ class DriverStopOut(BaseModel):
     weight_kg: float
     status: StopStatusName
     note: str | None
+    received_by: str | None = None
+    has_photo: bool = False
+    has_signature: bool = False
 
 
 class DriverRouteOut(BaseModel):
@@ -406,6 +409,7 @@ PlanStatusName = Literal["draft", "confirmed", "cancelled"]
 
 
 class SavedStopOut(BaseModel):
+    id: uuid.UUID
     sequence: int
     shipment_id: uuid.UUID
     reference: str
@@ -416,6 +420,9 @@ class SavedStopOut(BaseModel):
     load_after_kg: float
     status: StopStatusName = "pending"
     note: str | None = None
+    received_by: str | None = None
+    has_photo: bool = False
+    has_signature: bool = False
 
 
 class SavedRouteOut(BaseModel):

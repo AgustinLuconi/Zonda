@@ -220,8 +220,27 @@ test('el chofer ve su ruta del día y marca las entregas', async ({ page }) => {
 
   const first = route.getByRole('listitem', { name: /^Parada 1:/ })
   await expect(first.getByRole('link', { name: 'Cómo llegar' })).toHaveAttribute('href', /google\.com\/maps\/dir/)
+
+  // Entrega con prueba: quién recibió, una foto y la firma dibujada en el recuadro.
   await first.getByRole('button', { name: 'Entregado' }).click()
+  await first.getByLabel('Quién recibió (opcional)').fill('Portero Juan')
+  await first.getByLabel('Foto (opcional)').setInputFiles(path.join(here, 'foto-entrega.png'))
+  const pad = await first.getByLabel('Recuadro para firmar').boundingBox()
+  expect(pad).not.toBeNull()
+  await page.mouse.move(pad!.x + 20, pad!.y + 30)
+  await page.mouse.down()
+  await page.mouse.move(pad!.x + 120, pad!.y + 90, { steps: 10 })
+  await page.mouse.move(pad!.x + 200, pad!.y + 40, { steps: 10 })
+  await page.mouse.up()
+  await expect(first.getByText('Firma lista')).toBeVisible()
+  await first.getByRole('button', { name: 'Confirmar entrega' }).click()
   await expect(first.getByText('Entregado', { exact: true })).toBeVisible()
+  await expect(first.getByText('Recibió: Portero Juan')).toBeVisible()
+  for (const kind of ['Foto', 'Firma']) {
+    const image = first.getByRole('img', { name: new RegExp(`^${kind} de`) })
+    await expect(image).toBeVisible()
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+  }
 
   const second = route.getByRole('listitem', { name: /^Parada 2:/ })
   await second.getByRole('button', { name: 'No se pudo entregar' }).click()
@@ -234,4 +253,19 @@ test('el chofer ve su ruta del día y marca las entregas', async ({ page }) => {
   // Al volver a entrar, lo marcado sigue guardado.
   await page.reload()
   await expect(route.getByText('2 de 5 paradas hechas')).toBeVisible()
+
+  // El despacho ve la prueba de entrega en el plan.
+  await page.getByRole('button', { name: 'Salir' }).click()
+  await page.getByLabel('Email').fill(EMAIL)
+  await page.getByLabel('Contraseña').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Ingresar' }).click()
+  await page.getByRole('button', { name: 'Planes' }).click()
+  await page.getByRole('region', { name: 'Planes guardados' }).getByRole('button').first().click()
+  const detail = page.getByRole('region', { name: 'Detalle del plan' })
+  await expect(detail.getByText('Entregado · recibió Portero Juan')).toBeVisible()
+  await detail.getByText('Ver prueba de entrega').click()
+  const signature = detail.getByRole('img', { name: /^Firma de/ })
+  await expect(signature).toBeVisible()
+  await expect.poll(() => signature.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+  await page.screenshot({ path: path.join(SHOTS, '6-prueba-de-entrega-en-el-plan.png') })
 })

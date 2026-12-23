@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from zonda.api.auth import CurrentUser, Staff
-from zonda.api.deps import get_geometry_provider, get_planner
+from zonda.api.deps import get_geometry_provider, get_media_store, get_planner
 from zonda.api.schemas import (
     DepotOut,
     LocationSchema,
@@ -53,6 +54,7 @@ from zonda.infrastructure.db.repositories import (
     save_plan,
 )
 from zonda.infrastructure.db.session import get_session
+from zonda.infrastructure.media import MediaStore, media_type
 
 router = APIRouter(prefix="/plans", tags=["planificación"], dependencies=[Staff])
 
@@ -171,6 +173,7 @@ def _detail(session: Session, row: PlanRow) -> PlanDetailOut:
                 geometry=[(lon, lat) for lon, lat in r.geometry] if r.geometry else None,
                 stops=[
                     SavedStopOut(
+                        id=s.id,
                         sequence=s.sequence,
                         shipment_id=s.shipment_id,
                         reference=s.shipment.reference,
@@ -181,6 +184,9 @@ def _detail(session: Session, row: PlanRow) -> PlanDetailOut:
                         load_after_kg=s.load_after_kg,
                         status=s.status.value,
                         note=s.note,
+                        received_by=s.received_by,
+                        has_photo=s.photo_path is not None,
+                        has_signature=s.signature_path is not None,
                     )
                     for s in r.stops
                 ],
@@ -390,3 +396,25 @@ def delete_plan(plan_id: uuid.UUID, session: DB) -> None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Anulá el plan antes de borrarlo")
     session.delete(row)
     session.commit()
+
+
+@router.get("/{plan_id}/stops/{stop_id}/{kind}", response_class=FileResponse)
+def stop_proof(
+    plan_id: uuid.UUID,
+    stop_id: uuid.UUID,
+    kind: Literal["photo", "signature"],
+    session: DB,
+    media: Annotated[MediaStore, Depends(get_media_store)],
+) -> FileResponse:
+    """Foto o firma de una entrega, para verla desde el despacho."""
+    stop = session.scalars(
+        select(PlanStopRow)
+        .join(PlanRouteRow, PlanStopRow.route_id == PlanRouteRow.id)
+        .where(PlanStopRow.id == stop_id, PlanRouteRow.plan_id == plan_id)
+    ).first()
+    relative = (
+        None if stop is None else (stop.photo_path if kind == "photo" else stop.signature_path)
+    )
+    if relative is None or not media.path(relative).is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Esa entrega no tiene ese archivo")
+    return FileResponse(media.path(relative), media_type=media_type(relative))
