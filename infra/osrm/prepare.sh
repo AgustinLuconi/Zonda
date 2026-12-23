@@ -10,7 +10,8 @@ cd "$(dirname "$0")"
 mkdir -p data
 cd data
 
-OSRM_IMAGE="osrm/osrm-backend:v5.27.1"
+# Las imágenes oficiales de OSRM ahora se publican en GitHub (ghcr.io), no en Docker Hub.
+OSRM_IMAGE="${OSRM_IMAGE:-ghcr.io/project-osrm/osrm-backend:v26.9.0-debian}"
 OSMIUM_IMAGE="${OSMIUM_IMAGE:-stefda/osmium-tool}"
 # Rectángulo oeste,sur,este,norte del Gran Mendoza (con margen).
 BBOX="${BBOX:--69.05,-33.15,-68.60,-32.75}"
@@ -21,10 +22,10 @@ fi
 
 # Con osmium instalado (apt install osmium-tool) se usa ese; si no, la imagen de Docker.
 if command -v osmium >/dev/null 2>&1; then
-  osmium extract -b "$BBOX" argentina-latest.osm.pbf -o mendoza.osm.pbf --overwrite
+  osmium extract --strategy simple -b "$BBOX" argentina-latest.osm.pbf -o mendoza.osm.pbf --overwrite
 else
   docker run --rm -v "$PWD:/data" "$OSMIUM_IMAGE" \
-    osmium extract -b "$BBOX" /data/argentina-latest.osm.pbf -o /data/mendoza.osm.pbf --overwrite
+    osmium extract --strategy simple -b "$BBOX" /data/argentina-latest.osm.pbf -o /data/mendoza.osm.pbf --overwrite
 fi
 
 docker run --rm -v "$PWD:/data" "$OSRM_IMAGE" osrm-extract -p /opt/car.lua /data/mendoza.osm.pbf
