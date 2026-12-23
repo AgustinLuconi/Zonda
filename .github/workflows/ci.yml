@@ -55,6 +55,34 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  driver:
+    name: App del chofer (Flutter)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/driver
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter --version
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      # El resto de los archivos de Android los genera Flutter; el manifiesto con los permisos
+      # está en el repo y no se pisa.
+      - name: Armar el APK de prueba
+        run: |
+          flutter create --platforms=android --org com.zonda --project-name zonda_chofer .
+          flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-chofer-apk
+          path: apps/driver/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14
+
   e2e:
     name: Navegador (Playwright)
     runs-on: ubuntu-latest

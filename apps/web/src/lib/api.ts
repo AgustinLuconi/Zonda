@@ -513,3 +513,21 @@ export function getPlanJob(id: string): Promise<PlanJob> {
 export function isJobFinished(job: PlanJob): boolean {
   return job.status === 'done' || job.status === 'failed'
 }
+
+// ---------- Ubicación en vivo ----------
+
+export interface VehiclePosition {
+  vehicle_id: string
+  vehicle_name: string
+  driver_name: string | null
+  location: { lat: number; lon: number }
+  accuracy_m: number | null
+  heading: number | null
+  speed_mps: number | null
+  recorded_at: string
+}
+
+/** Última posición de cada vehículo que mandó la app del chofer. */
+export function listPositions(): Promise<VehiclePosition[]> {
+  return request<VehiclePosition[]>('/api/tracking/positions')
+}

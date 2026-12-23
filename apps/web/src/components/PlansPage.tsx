@@ -4,6 +4,7 @@ import {
   cancelPlan,
   confirmPlan,
   createPlanJob,
+  listPositions,
   deletePlan,
   getPlan,
   listPlans,
@@ -94,6 +95,16 @@ export function PlansPage() {
   const vehicles = useQuery({ queryKey: ['vehicles'], queryFn: listVehicles })
 
   const plan = selected.data ?? null
+  // Con un plan confirmado, el mapa muestra dónde está cada vehículo según la app del chofer.
+  const live = plan?.status === 'confirmed'
+  const positions = useQuery({
+    queryKey: ['positions'],
+    queryFn: listPositions,
+    enabled: live,
+    refetchInterval: 15_000,
+  })
+  const planVehicles = new Set(plan?.routes.map((r) => r.vehicle_id) ?? [])
+  const livePositions = live ? (positions.data ?? []).filter((p) => planVehicles.has(p.vehicle_id)) : []
   const routes = useMemo(() => (plan ? savedRouteLines(plan) : EMPTY), [plan])
   const stops = useMemo(() => (plan ? savedStopPoints(plan) : EMPTY), [plan])
   const references = useMemo(() => {
@@ -412,6 +423,7 @@ export function PlansPage() {
           stops={stops}
           fitKey={plan ? `${plan.id}:${plan.status}` : undefined}
           describeStop={(id) => references.get(id) ?? id}
+          positions={livePositions}
         />
       </main>
     </div>

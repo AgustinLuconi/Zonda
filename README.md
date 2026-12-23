@@ -71,7 +71,9 @@ Con la demo de 24 envíos, VROOM recorre unos 81 km contra 114 km del optimizado
 | POST | `/api/plans/{id}/reoptimize` | Vuelve a optimizar un borrador con sus mismos envíos |
 | PUT | `/api/vehicles/{id}/driver` | Asigna el chofer de un vehículo (solo administradores) |
 | GET | `/api/driver/route` | El chofer: su ruta confirmada del día con las paradas en orden |
-| POST | `/api/driver/stops/{id}/delivered`, `/failed`, `/reset` | El chofer marca cada parada; al entregar puede mandar foto, firma y quién recibió |
+| POST | `/api/driver/stops/{id}/delivered`, `/failed`, `/reset` | El chofer marca cada parada; al entregar puede mandar foto, firma y quién recibió. Acepta `completed_at` para marcas hechas sin señal |
+| POST | `/api/driver/location` | El teléfono del chofer manda su posición; se guarda la última de su vehículo |
+| GET | `/api/tracking/positions` | El despacho: última posición de cada vehículo |
 | GET | `/api/plans/{id}/stops/{stop_id}/photo`, `/signature` | Foto o firma de una entrega, para el despacho |
 | POST | `/api/plan-jobs` | Deja en la cola armar un plan o re-optimizar un borrador; responde enseguida |
 | GET | `/api/plan-jobs/{id}` | Estado de ese cálculo: en cola, calculando, listo (con el plan) o con error |
@@ -114,6 +116,39 @@ ve la prueba de entrega de cada parada, y se puede deshacer (deshacer borra la f
 Las fotos y firmas se guardan en la carpeta `ZONDA_MEDIA_DIR` del servidor (en Docker, el volumen
 `media`). Solo se aceptan imágenes JPEG, PNG o WebP, de hasta `ZONDA_MAX_PHOTO_MB` MB. Un plan con
 paradas ya marcadas no se puede anular.
+
+## App del chofer (Flutter)
+
+Está en `apps/driver`. El chofer entra con su usuario y ve la ruta confirmada del día con el
+mapa. En cada parada puede abrir Google Maps o Waze, marcar entregado (quién recibió, foto con la
+cámara y firma en la pantalla) o no entregado con el motivo, y deshacer una marca.
+
+- **Sin señal:** cada marca se guarda primero en el teléfono, con su foto y su firma, y se ve al
+  instante. Se manda en orden cuando vuelve la señal (reintenta cada 30 segundos y al
+  actualizar), con la hora en que se hizo. La última ruta bajada se puede ver sin señal.
+- **Ubicación en vivo:** mientras la ruta está abierta, la app manda la posición como mucho cada
+  30 segundos. En el panel, un plan confirmado muestra cada vehículo en el mapa; si la posición
+  tiene más de 10 minutos, se ve apagada.
+- **Servidor:** la dirección se elige en el login con "Cambiar servidor". En el emulador de
+  Android, `http://10.0.2.2:8000` es la API que corre en la computadora.
+
+Para probarla en un teléfono Android, cada corrida del CI deja el APK `app-chofer-apk` en la
+pestaña Actions de GitHub. Para correrla en tu computadora:
+
+```bash
+cd apps/driver
+flutter create --platforms=android,ios --org com.zonda --project-name zonda_chofer .  # una vez
+flutter run
+```
+
+`flutter create` completa los archivos de Android e iOS sin pisar el manifiesto de Android, que
+ya trae los permisos de ubicación. En iOS hay que agregar a `ios/Runner/Info.plist` los textos
+`NSLocationWhenInUseUsageDescription` y `NSCameraUsageDescription`. El mapa usa las teselas de
+OpenStreetMap, que alcanzan para probar; para muchos choferes conviene un proveedor de teselas
+propio o pago.
+
+Queda para después: ubicación con la app cerrada, avisos al chofer cuando cambia su ruta,
+contacto con el cliente y publicar en las tiendas.
 
 ## Pruebas
 
@@ -189,4 +224,5 @@ se puede sumar otro proveedor más adelante.
 - [x] Vista del chofer: paradas del día, navegación y entregado o no entregado
 - [x] Prueba de entrega con foto, firma y quién recibió
 - [x] Geometría de rutas por calles en el mapa (con OSRM)
-- [ ] App del chofer en Flutter con GPS en vivo
+- [x] App del chofer en Flutter con ubicación en vivo y trabajo sin señal
+- [ ] Ubicación con la app cerrada, avisos al chofer y publicación en las tiendas
