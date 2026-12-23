@@ -224,7 +224,7 @@ jobs:
           echo "Copia de seguridad"
           dc exec -T backup /bin/sh /backup.sh ahora
           ls -la backups
-          dump="$(ls backups/zonda-*.dump | head -1)"
+          dump="$(ls -t backups/zonda-*.dump | head -1)"
           dc exec -T backup pg_restore --list "/backups/$(basename "$dump")" | grep -q "TABLE public users"
           ls backups/fotos-*.tar.gz
       - name: Registros si falló

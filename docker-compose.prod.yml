@@ -82,7 +82,7 @@ services:
 
   osrm:
     image: osrm/osrm-backend:v5.27.1
-    command: osrm-routed --algorithm mld --max-table-size 500 /data/mendoza.osrm
+    command: osrm-routed --algorithm mld --max-table-size 1000 /data/mendoza.osrm
     volumes:
       - ./infra/osrm/data:/data:ro
     restart: unless-stopped
