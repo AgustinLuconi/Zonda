@@ -10,9 +10,10 @@ import {
 import type { FeatureCollection, LineString, Point } from 'geojson'
 import { useEffect, useRef } from 'react'
 import '../lib/maplibre'
-import type { PreviewDepot } from '../lib/api'
+import type { PreviewDepot, VehiclePosition } from '../lib/api'
 import { exposeMapForTests } from '../lib/e2e'
 import type { RouteProps, StopProps } from '../lib/geojson'
+import { isStale, positionAge } from '../lib/tracking'
 
 // Mapa base libre y sin clave: https://openfreemap.org
 const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron'
@@ -26,15 +27,28 @@ interface Props {
   fitKey?: string
   /** Texto del globo al tocar una parada; por defecto, el id del envío. */
   describeStop?: (shipmentId: string) => string
+  /** Última posición de los vehículos que mandan su ubicación desde la app del chofer. */
+  positions?: VehiclePosition[]
 }
 
-export function RouteMap({ depots, routes, stops, fitKey, describeStop }: Props) {
+function vehicleMarker(position: VehiclePosition): HTMLElement {
+  const el = document.createElement('div')
+  el.className = `rounded-full border-2 border-white px-2 py-0.5 text-xs font-semibold text-white shadow ${
+    isStale(position.recorded_at) ? 'bg-stone-400' : 'bg-sky-600'
+  }`
+  el.textContent = position.vehicle_name
+  el.setAttribute('aria-label', `Ubicación de ${position.vehicle_name}`)
+  return el
+}
+
+export function RouteMap({ depots, routes, stops, fitKey, describeStop, positions = [] }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<MapLibreMap | null>(null)
   const markers = useRef<Marker[]>([])
+  const vehicleMarkers = useRef<Marker[]>([])
   const fitted = useRef<string | undefined>(undefined)
   const ready = useRef(false)
-  const latest = useRef({ depots, routes, stops, fitKey, describeStop })
+  const latest = useRef({ depots, routes, stops, fitKey, describeStop, positions })
 
   // Vuelca los datos actuales en el mapa. Se llama al terminar de cargar el estilo y cada vez
   // que cambian los datos. No se usa isStyleLoaded(): da false mientras bajan teselas nuevas
@@ -42,7 +56,7 @@ export function RouteMap({ depots, routes, stops, fitKey, describeStop }: Props)
   const apply = useRef(() => {
     const instance = map.current
     if (!instance || !ready.current) return
-    const { depots: d, routes: r, stops: s, fitKey: key } = latest.current
+    const { depots: d, routes: r, stops: s, fitKey: key, positions: p } = latest.current
     instance.getSource<GeoJSONSource>('routes')?.setData(r)
     instance.getSource<GeoJSONSource>('stops')?.setData(s)
 
@@ -54,6 +68,19 @@ export function RouteMap({ depots, routes, stops, fitKey, describeStop }: Props)
         .addTo(instance),
     )
 
+    vehicleMarkers.current.forEach((m) => m.remove())
+    vehicleMarkers.current = p.map((position) => {
+      const who = position.driver_name ? ` · ${position.driver_name}` : ''
+      return new Marker({ element: vehicleMarker(position) })
+        .setLngLat([position.location.lon, position.location.lat])
+        .setPopup(
+          new Popup({ offset: 16 }).setText(
+            `${position.vehicle_name}${who} · ${positionAge(position.recorded_at)}`,
+          ),
+        )
+        .addTo(instance)
+    })
+
     if (key !== undefined && fitted.current !== key) {
       const bounds = new LngLatBounds()
       d.forEach((depot) => bounds.extend([depot.location.lon, depot.location.lat]))
@@ -64,7 +91,7 @@ export function RouteMap({ depots, routes, stops, fitKey, describeStop }: Props)
   })
 
   useEffect(() => {
-    latest.current = { depots, routes, stops, fitKey, describeStop }
+    latest.current = { depots, routes, stops, fitKey, describeStop, positions }
   })
 
   useEffect(() => {
@@ -123,6 +150,8 @@ export function RouteMap({ depots, routes, stops, fitKey, describeStop }: Props)
     return () => {
       markers.current.forEach((m) => m.remove())
       markers.current = []
+      vehicleMarkers.current.forEach((m) => m.remove())
+      vehicleMarkers.current = []
       instance.remove()
       map.current = null
       ready.current = false
@@ -133,7 +162,7 @@ export function RouteMap({ depots, routes, stops, fitKey, describeStop }: Props)
   // Rutas, paradas, depósitos y encuadre.
   useEffect(() => {
     apply.current()
-  }, [depots, routes, stops, fitKey])
+  }, [depots, routes, stops, fitKey, positions])
 
   return <div ref={container} className="h-full w-full" aria-label="Mapa de rutas" />
 }
