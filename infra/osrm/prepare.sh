@@ -19,8 +19,13 @@ if [ ! -f argentina-latest.osm.pbf ]; then
   curl -fL -o argentina-latest.osm.pbf https://download.geofabrik.de/south-america/argentina-latest.osm.pbf
 fi
 
-docker run --rm -v "$PWD:/data" "$OSMIUM_IMAGE" \
-  osmium extract -b "$BBOX" /data/argentina-latest.osm.pbf -o /data/mendoza.osm.pbf --overwrite
+# Con osmium instalado (apt install osmium-tool) se usa ese; si no, la imagen de Docker.
+if command -v osmium >/dev/null 2>&1; then
+  osmium extract -b "$BBOX" argentina-latest.osm.pbf -o mendoza.osm.pbf --overwrite
+else
+  docker run --rm -v "$PWD:/data" "$OSMIUM_IMAGE" \
+    osmium extract -b "$BBOX" /data/argentina-latest.osm.pbf -o /data/mendoza.osm.pbf --overwrite
+fi
 
 docker run --rm -v "$PWD:/data" "$OSRM_IMAGE" osrm-extract -p /opt/car.lua /data/mendoza.osm.pbf
 docker run --rm -v "$PWD:/data" "$OSRM_IMAGE" osrm-partition /data/mendoza.osrm
