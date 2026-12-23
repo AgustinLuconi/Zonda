@@ -1,0 +1,145 @@
+name: Calles reales
+
+# Prepara el mapa del Gran Mendoza y prueba Zonda con OSRM y VROOM de verdad. Mide cuánta
+# memoria y disco usan, para elegir el servidor. Tarda más que el CI común, así que corre solo
+# cuando cambia el ruteo, a mano o una vez por mes.
+on:
+  pull_request:
+    paths:
+      - infra/osrm/**
+      - .github/workflows/routing.yml
+      - apps/api/src/zonda/infrastructure/routing/**
+      - apps/api/src/zonda/infrastructure/optimization/**
+  workflow_dispatch:
+  schedule:
+    - cron: "0 9 1 * *"
+
+jobs:
+  routing:
+    name: OSRM y VROOM con el mapa de Mendoza
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: zonda
+          POSTGRES_PASSWORD: zonda
+          POSTGRES_DB: zonda
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U zonda -d zonda"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      ZONDA_DATABASE_URL: postgresql+psycopg://zonda:zonda@localhost:5432/zonda
+      ZONDA_GEOCODER: none
+      ZONDA_MATRIX_PROVIDER: osrm
+      ZONDA_OSRM_URL: http://localhost:5000
+      ZONDA_OPTIMIZER: vroom
+      ZONDA_VROOM_URL: http://localhost:3000
+      ZONDA_CHECK_EMAIL: admin@zonda.test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+
+      - id: week
+        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Mapa de Argentina guardado esta semana
+        uses: actions/cache@v4
+        with:
+          path: infra/osrm/data/argentina-latest.osm.pbf
+          key: osm-argentina-${{ steps.week.outputs.week }}
+
+      - name: Empezar a medir la memoria de los contenedores
+        run: |
+          nohup bash -c 'while true; do
+            docker stats --no-stream --format "{{.Name}}|{{.MemUsage}}" >> "$RUNNER_TEMP/mem.log" 2>/dev/null
+            sleep 1
+          done' > /dev/null 2>&1 &
+
+      - name: Preparar el mapa del Gran Mendoza
+        run: |
+          echo "== preparado" >> "$RUNNER_TEMP/mem.log"
+          start=$(date +%s)
+          ./infra/osrm/prepare.sh
+          echo "PREPARE_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+          du -sh infra/osrm/data/argentina-latest.osm.pbf infra/osrm/data/mendoza.osm.pbf
+          du -cb infra/osrm/data/mendoza.osrm* | tail -1
+
+      - name: Levantar OSRM y VROOM
+        run: |
+          echo "== servidor" >> "$RUNNER_TEMP/mem.log"
+          docker compose --profile routing up -d osrm vroom
+          for i in $(seq 1 60); do
+            curl -sf "http://localhost:5000/route/v1/driving/-68.8458,-32.8895;-68.7929,-32.8317" > /dev/null && break
+            sleep 2
+          done
+          curl -sf "http://localhost:5000/route/v1/driving/-68.8458,-32.8895;-68.7929,-32.8317" > /dev/null
+          for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:3000/ && break; sleep 2; done
+
+      - name: Levantar la API con OSRM y VROOM
+        working-directory: apps/api
+        run: |
+          uv sync --frozen
+          uv run alembic upgrade head
+          password="$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          echo "ZONDA_CHECK_PASSWORD=$password" >> "$GITHUB_ENV"
+          ZONDA_ADMIN_PASSWORD="$password" uv run zonda create-admin --email "$ZONDA_CHECK_EMAIL" --name "Prueba ruteo"
+          nohup uv run uvicorn zonda.main:app --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:8000/health && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/api.log"; exit 1
+
+      - name: Probar rutas, distancias y un plan
+        working-directory: apps/api
+        run: uv run python ../../infra/osrm/check_routing.py | tee "$RUNNER_TEMP/check.log"
+
+      - name: Resumen de memoria y disco
+        if: always()
+        run: |
+          sleep 2
+          python3 - "$RUNNER_TEMP/mem.log" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import os, re, subprocess, sys
+          units = {"B": 1 / 2**20, "KiB": 1 / 1024, "MiB": 1, "GiB": 1024, "kB": 1 / 1000, "MB": 1, "GB": 1000}
+          phase, peaks = "antes", {}
+          for line in open(sys.argv[1], encoding="utf-8"):
+              line = line.strip()
+              if line.startswith("== "):
+                  phase = line[3:]
+                  continue
+              if "|" not in line:
+                  continue
+              name, usage = line.split("|", 1)
+              m = re.match(r"([\d.]+)\s*([A-Za-z]+)", usage)
+              if not m:
+                  continue
+              mib = float(m.group(1)) * units.get(m.group(2), 1)
+              if phase == "preparado":
+                  key = ("preparado", "preparado del mapa (pico de un paso)")
+              else:
+                  key = (phase, name)
+              peaks[key] = max(peaks.get(key, 0), mib)
+          print("## Memoria y disco con el mapa del Gran Mendoza\n")
+          print("| Qué | Pico de memoria |")
+          print("| --- | --- |")
+          for (phase, name), mib in sorted(peaks.items()):
+              if "osrm" in name or "vroom" in name or phase == "preparado":
+                  print(f"| {name} | {mib:.0f} MiB |")
+          size = lambda p: subprocess.run(["du", "-sh", p], capture_output=True, text=True).stdout.split()[0] if os.path.exists(p) else "-"
+          osrm = subprocess.run("du -cb infra/osrm/data/mendoza.osrm* | tail -1", shell=True, capture_output=True, text=True).stdout.split()
+          print()
+          print(f"- Mapa de Argentina descargado: {size('infra/osrm/data/argentina-latest.osm.pbf')}")
+          print(f"- Recorte del Gran Mendoza: {size('infra/osrm/data/mendoza.osm.pbf')}")
+          if osrm:
+              print(f"- Archivos de OSRM: {int(osrm[0]) / 2**20:.0f} MiB")
+          print(f"- Tiempo de preparado: {os.environ.get('PREPARE_SECONDS', '?')} s")
+          PY
+          tail -1 "$RUNNER_TEMP/check.log" 2>/dev/null || true
+
+      - name: Registros si falló
+        if: failure()
+        run: |
+          docker compose --profile routing logs --no-color --tail 100 osrm vroom || true
+          cat "$RUNNER_TEMP/api.log" || true
