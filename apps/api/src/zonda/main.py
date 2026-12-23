@@ -26,6 +26,10 @@ def create_app() -> FastAPI:
         title="Zonda API",
         version=__version__,
         description="Planificación y optimización de rutas de reparto de última milla.",
+        # En producción no se publica la documentación interactiva de la API.
+        docs_url=None if settings.environment == "production" else "/docs",
+        redoc_url=None if settings.environment == "production" else "/redoc",
+        openapi_url=None if settings.environment == "production" else "/openapi.json",
     )
     app.add_middleware(
         CORSMiddleware,

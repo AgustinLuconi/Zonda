@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from alembic import command
 from zonda.api.deps import get_geocoder, get_geometry_provider
+from zonda.api.routers.auth import get_login_limiter
 from zonda.application.planning import PlanRoutes
 from zonda.cli import create_admin
 from zonda.config import get_settings
@@ -58,6 +59,7 @@ class FakeGeocoder:
 
 
 def _clear_caches() -> None:
+    get_login_limiter.cache_clear()
     get_settings.cache_clear()
     get_engine.cache_clear()
     get_sessionmaker.cache_clear()
@@ -121,6 +123,32 @@ def test_login_rejects_bad_credentials(client: TestClient) -> None:
         response = client.post("/api/auth/login", data={"username": email, "password": password})
         assert response.status_code == 401
         assert response.json()["detail"] == "Email o contraseña incorrectos"
+
+
+def test_login_locks_after_repeated_failures(client: TestClient) -> None:
+    get_login_limiter().clear()
+    email = "nadie.bloqueo@zonda.test"
+    try:
+        for _ in range(5):
+            response = client.post("/api/auth/login", data={"username": email, "password": "mal"})
+            assert response.status_code == 401
+        blocked = client.post("/api/auth/login", data={"username": email, "password": "mal"})
+        assert blocked.status_code == 429
+        assert "Demasiados intentos" in blocked.json()["detail"]
+        assert int(blocked.headers["Retry-After"]) > 0
+        # Desde la misma IP también se frena a otro email hasta que pase el rato.
+        other = client.post(
+            "/api/auth/login", data={"username": ADMIN_EMAIL, "password": ADMIN_PASSWORD}
+        )
+        assert other.status_code == 429
+    finally:
+        get_login_limiter().clear()
+    assert (
+        client.post(
+            "/api/auth/login", data={"username": ADMIN_EMAIL, "password": ADMIN_PASSWORD}
+        ).status_code
+        == 200
+    )
 
 
 def test_roles_and_user_management(client: TestClient, admin: dict[str, str]) -> None:

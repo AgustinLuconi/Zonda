@@ -161,3 +161,78 @@ jobs:
             apps/web/test-results
             apps/web/playwright-report
           retention-days: 14
+
+  prod:
+    name: Producción (Docker)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Armar un .env.prod de prueba
+        run: |
+          db_password="$(openssl rand -hex 24)"
+          jwt_secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$db_password"
+          echo "::add-mask::$jwt_secret"
+          {
+            echo "ZONDA_DOMAIN=localhost"
+            echo "POSTGRES_PASSWORD=$db_password"
+            echo "ZONDA_JWT_SECRET=$jwt_secret"
+            # El mapa de OSRM se prueba aparte; acá se usa el ruteo aproximado.
+            echo "ZONDA_MATRIX_PROVIDER=haversine"
+            echo "ZONDA_OPTIMIZER=greedy"
+            # Puertos propios, por si el runner ya usa el 80 o el 443.
+            echo "ZONDA_HTTP_PORT=8080"
+            echo "ZONDA_HTTPS_PORT=8443"
+          } > .env.prod
+      - name: Revisar la configuración
+        run: docker compose -f docker-compose.prod.yml --env-file .env.prod config --quiet
+      - name: Levantar panel, API, proceso de segundo plano y copias
+        run: docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build --wait web worker backup
+      - name: Probar la instalación
+        run: |
+          set -eu
+          dc() { docker compose -f docker-compose.prod.yml --env-file .env.prod "$@"; }
+          for i in $(seq 1 30); do curl -skf https://localhost:8443/health >/dev/null && break; sleep 2; done
+
+          echo "HTTPS y API"
+          curl -skf https://localhost:8443/health | grep -q '"status":"ok"'
+          echo "Panel web y rutas del panel"
+          curl -skf https://localhost:8443/ | grep -q 'id="root"'
+          curl -skf https://localhost:8443/planes | grep -q 'id="root"'
+          echo "HTTP pasa a HTTPS"
+          code="$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/)"
+          test "$code" = "308" || test "$code" = "301"
+          echo "Encabezados de seguridad"
+          curl -skI https://localhost:8443/ | grep -qi '^strict-transport-security'
+          echo "Sin documentación de la API en producción"
+          test "$(dc exec -T api python -c "import urllib.request,urllib.error
+          try: urllib.request.urlopen('http://localhost:8000/docs'); print(200)
+          except urllib.error.HTTPError as e: print(e.code)")" = "404"
+          echo "La base no queda abierta afuera"
+          if timeout 2 bash -c 'echo > /dev/tcp/127.0.0.1/5432' 2>/dev/null; then exit 1; fi
+
+          echo "Administrador y login por HTTPS"
+          admin_password="$(openssl rand -hex 16)"
+          echo "::add-mask::$admin_password"
+          dc exec -T -e ZONDA_ADMIN_PASSWORD="$admin_password" api zonda create-admin --email admin@zonda.test --name "Admin"
+          curl -skf -X POST https://localhost:8443/api/auth/login \
+            -d username=admin@zonda.test --data-urlencode "password=$admin_password" | grep -q access_token
+
+          echo "Límite de intentos"
+          for i in 1 2 3 4 5; do
+            test "$(curl -sk -o /dev/null -w '%{http_code}' -X POST https://localhost:8443/api/auth/login -d username=otro@zonda.test -d password=mal)" = "401"
+          done
+          test "$(curl -sk -o /dev/null -w '%{http_code}' -X POST https://localhost:8443/api/auth/login -d username=otro@zonda.test -d password=mal)" = "429"
+
+          echo "Copia de seguridad"
+          dc exec -T backup /bin/sh /backup.sh ahora
+          ls -la backups
+          dump="$(ls -t backups/zonda-*.dump | head -1)"
+          dc exec -T backup pg_restore --list "/backups/$(basename "$dump")" | grep -q "TABLE public users"
+          ls backups/fotos-*.tar.gz
+      - name: Registros si falló
+        if: failure()
+        run: docker compose -f docker-compose.prod.yml --env-file .env.prod logs --no-color --tail 200
+      - name: Bajar todo
+        if: always()
+        run: docker compose -f docker-compose.prod.yml --env-file .env.prod down -v

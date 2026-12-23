@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     jwt_algorithm: Literal["HS256"] = "HS256"
     access_token_minutes: int = 60
 
+    # Después de tantos logins fallidos seguidos (por email o por IP), se bloquea un rato.
+    login_max_failures: int = 5
+    login_lockout_minutes: int = 15
+
     @model_validator(mode="after")
     def _check_production_secret(self) -> Settings:
         secret = self.jwt_secret.get_secret_value()
@@ -54,6 +58,8 @@ class Settings(BaseSettings):
             raise ValueError(
                 "En producción ZONDA_JWT_SECRET tiene que tener al menos 32 caracteres"
             )
+        if self.environment == "production" and ":zonda@" in self.database_url:
+            raise ValueError("En producción la base de datos no puede usar la clave de desarrollo")
         return self
 
 
