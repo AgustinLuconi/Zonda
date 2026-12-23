@@ -54,7 +54,8 @@ Con la demo de 24 envíos, VROOM recorre unos 81 km contra 114 km del optimizado
 [docs/produccion.md](docs/produccion.md) explica cómo instalarlo en un servidor con
 `docker-compose.prod.yml`: panel y API detrás de Caddy con HTTPS automático, claves propias, la
 base cerrada a internet, OSRM y VROOM con el mapa de Mendoza, y copias de seguridad diarias de la
-base y de las fotos. `docker-compose.yml` queda para desarrollo.
+base y de las fotos. `docker-compose.yml` queda para desarrollo. La guía también explica cómo
+publicarla gratis en un servidor ARM de Oracle Cloud.
 
 ## API
 
