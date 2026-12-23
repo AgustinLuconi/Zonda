@@ -22,7 +22,8 @@ x-api-env: &api-env
 
 services:
   db:
-    image: postgis/postgis:16-3.4
+    # PostgreSQL 16 + PostGIS para x86 y ARM (ver infra/db/Dockerfile).
+    build: ./infra/db
     environment:
       POSTGRES_USER: zonda
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD}
@@ -96,7 +97,7 @@ services:
     restart: unless-stopped
 
   backup:
-    image: postgis/postgis:16-3.4
+    image: postgres:16-bookworm
     entrypoint: ["/bin/sh", "/backup.sh"]
     environment:
       PGHOST: db
