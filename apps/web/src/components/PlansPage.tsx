@@ -3,13 +3,13 @@ import { useMemo, useState } from 'react'
 import {
   cancelPlan,
   confirmPlan,
-  createPlan,
+  createPlanJob,
   deletePlan,
   getPlan,
   listPlans,
   listVehicles,
   planProofPath,
-  reoptimizePlan,
+  reoptimizePlanJob,
   updatePlanRoutes,
   type PlanDetail,
   type PlanStatus,
@@ -18,6 +18,7 @@ import {
 import { formatDuration, formatKg, formatKm, routeColor } from '../lib/format'
 import { savedRouteLines, savedStopPoints } from '../lib/geojson'
 import { assignmentOf, moveStop, shiftStop } from '../lib/planEdit'
+import { usePlanJob } from '../lib/usePlanJob'
 import { ProofImage } from './ProofImage'
 import { RouteMap } from './RouteMap'
 
@@ -64,7 +65,20 @@ export function PlansPage() {
     void queryClient.invalidateQueries({ queryKey: ['shipments'] })
   }
 
-  const create = useMutation({ mutationFn: () => createPlan({ service_date: serviceDate }), onSuccess: show })
+  // Armar y re-optimizar se calculan en segundo plano: el pedido vuelve enseguida y el plan
+  // aparece cuando el proceso termina.
+  const [notice, setNotice] = useState<string | null>(null)
+  const openFinished = (message: string) => async (planId: string) => {
+    show(await getPlan(planId))
+    setNotice(message)
+  }
+  const createJob = usePlanJob(openFinished('El plan está listo.'))
+  const reoptimizeJob = usePlanJob(openFinished('El plan se volvió a optimizar.'))
+  const create = useMutation({
+    mutationFn: () => createPlanJob({ service_date: serviceDate }),
+    onMutate: () => setNotice(null),
+    onSuccess: createJob.start,
+  })
   const confirm = useMutation({ mutationFn: confirmPlan, onSuccess: show })
   const cancel = useMutation({ mutationFn: cancelPlan, onSuccess: show })
   const remove = useMutation({ mutationFn: deletePlan, onSuccess: () => show(null) })
@@ -72,7 +86,11 @@ export function PlansPage() {
     mutationFn: ({ id, routes }: { id: string; routes: RouteAssignment[] }) => updatePlanRoutes(id, routes),
     onSuccess: show,
   })
-  const reoptimize = useMutation({ mutationFn: reoptimizePlan, onSuccess: show })
+  const reoptimize = useMutation({
+    mutationFn: reoptimizePlanJob,
+    onMutate: () => setNotice(null),
+    onSuccess: reoptimizeJob.start,
+  })
   const vehicles = useQuery({ queryKey: ['vehicles'], queryFn: listVehicles })
 
   const plan = selected.data ?? null
@@ -84,8 +102,20 @@ export function PlansPage() {
     return names
   }, [plan])
 
-  const busy = confirm.isPending || cancel.isPending || remove.isPending || edit.isPending || reoptimize.isPending
-  const actionError = confirm.error ?? cancel.error ?? remove.error ?? edit.error ?? reoptimize.error
+  const busy =
+    confirm.isPending ||
+    cancel.isPending ||
+    remove.isPending ||
+    edit.isPending ||
+    reoptimize.isPending ||
+    reoptimizeJob.running
+  const actionError =
+    confirm.error?.message ??
+    cancel.error?.message ??
+    remove.error?.message ??
+    edit.error?.message ??
+    reoptimize.error?.message ??
+    reoptimizeJob.error
   const editable = plan?.status === 'draft'
 
   function change(next: RouteAssignment[]) {
@@ -141,15 +171,25 @@ export function PlansPage() {
           </label>
           <button
             type="submit"
-            disabled={create.isPending}
+            disabled={create.isPending || createJob.running}
             className="flex-1 rounded-lg bg-zonda-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-zonda-700 disabled:cursor-wait disabled:opacity-70"
           >
-            {create.isPending ? 'Armando…' : 'Armar plan'}
+            {create.isPending || createJob.running ? 'Calculando…' : 'Armar plan'}
           </button>
         </form>
-        {create.error && (
+        {(create.error || createJob.error) && (
           <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-            {create.error.message}
+            {create.error?.message ?? createJob.error}
+          </p>
+        )}
+        {(createJob.running || reoptimizeJob.running) && (
+          <p role="status" className="rounded-lg bg-zonda-50 p-3 text-sm text-stone-700">
+            Calculando el plan en segundo plano. Podés seguir usando el panel; aparece acá cuando termine.
+          </p>
+        )}
+        {notice && !createJob.running && !reoptimizeJob.running && (
+          <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
+            {notice}
           </p>
         )}
 
@@ -252,7 +292,7 @@ export function PlansPage() {
             </div>
             {actionError && (
               <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                {actionError.message}
+                {actionError}
               </p>
             )}
 

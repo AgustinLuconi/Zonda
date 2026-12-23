@@ -96,9 +96,10 @@ jobs:
           echo "E2E_PASSWORD=$E2E_PASSWORD" >> "$GITHUB_ENV"
           ZONDA_ADMIN_PASSWORD="$E2E_PASSWORD" uv run zonda create-admin --email "$E2E_EMAIL" --name "Prueba E2E"
 
-      - name: Levantar la API
+      - name: Levantar la API y el proceso de segundo plano
         working-directory: apps/api
         run: |
+          nohup uv run zonda worker > "$RUNNER_TEMP/worker.log" 2>&1 &
           nohup uv run uvicorn zonda.main:app --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:8000/health && exit 0; sleep 1; done
           cat "$RUNNER_TEMP/api.log"; exit 1
@@ -123,7 +124,7 @@ jobs:
 
       - name: Guardar capturas y registros
         if: always()
-        run: mkdir -p apps/web/test-results && cp "$RUNNER_TEMP"/api.log "$RUNNER_TEMP"/web.log apps/web/test-results/ || true
+        run: mkdir -p apps/web/test-results && cp "$RUNNER_TEMP"/api.log "$RUNNER_TEMP"/worker.log "$RUNNER_TEMP"/web.log apps/web/test-results/ || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

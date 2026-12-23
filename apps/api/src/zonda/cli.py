@@ -4,12 +4,14 @@ Crear el primer administrador (la contraseña se pide por consola o se toma de
 ZONDA_ADMIN_PASSWORD):
 
     uv run zonda create-admin --email admin@empresa.com --name "Nombre Apellido"
+    uv run zonda worker                    # calcula en segundo plano los planes en cola
 """
 
 from __future__ import annotations
 
 import argparse
 import getpass
+import logging
 import os
 import sys
 
@@ -46,7 +48,16 @@ def main(argv: list[str] | None = None) -> int:
     admin = sub.add_parser("create-admin", help="Crea un usuario administrador")
     admin.add_argument("--email", required=True)
     admin.add_argument("--name", required=True)
+    worker = sub.add_parser("worker", help="Calcula en segundo plano los planes en cola")
+    worker.add_argument("--once", action="store_true", help="Calcula lo pendiente y termina")
     args = parser.parse_args(argv)
+
+    if args.command == "worker":
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+        from zonda.worker import run_worker
+
+        run_worker(once=args.once)
+        return 0
 
     password = os.environ.get("ZONDA_ADMIN_PASSWORD") or getpass.getpass("Contraseña: ")
     try:

@@ -264,3 +264,45 @@ class PlanStopRow(Base):
 
     route: Mapped[PlanRouteRow] = relationship(back_populates="stops")
     shipment: Mapped[ShipmentRow] = relationship()
+
+
+class JobKind(enum.StrEnum):
+    CREATE = "create"
+    REOPTIMIZE = "reoptimize"
+
+
+class JobStatus(enum.StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+
+
+class PlanJobRow(Base):
+    """Un cálculo de plan pendiente o hecho por el proceso de segundo plano."""
+
+    __tablename__ = "plan_jobs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    kind: Mapped[JobKind] = mapped_column(
+        Enum(JobKind, name="job_kind", values_callable=lambda e: [m.value for m in e]),
+        nullable=False,
+    )
+    status: Mapped[JobStatus] = mapped_column(
+        Enum(JobStatus, name="job_status", values_callable=lambda e: [m.value for m in e]),
+        nullable=False,
+        default=JobStatus.QUEUED,
+        index=True,
+    )
+    # Datos del pedido: día, nombre, vehículos y envíos elegidos, o el plan a re-optimizar.
+    params: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict)
+    plan_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("plans.id", ondelete="SET NULL"))
+    error: Mapped[str | None] = mapped_column(String(500))
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -37,6 +37,21 @@ services:
       db:
         condition: service_healthy
 
+  # Calcula en segundo plano los planes que el panel deja en la cola.
+  worker:
+    build: ./apps/api
+    command: ["zonda", "worker"]
+    environment:
+      ZONDA_DATABASE_URL: postgresql+psycopg://zonda:zonda@db:5432/zonda
+      ZONDA_MATRIX_PROVIDER: ${ZONDA_MATRIX_PROVIDER:-haversine}
+      ZONDA_OSRM_URL: http://osrm:5000
+      ZONDA_OPTIMIZER: ${ZONDA_OPTIMIZER:-greedy}
+      ZONDA_VROOM_URL: http://vroom:3000
+    depends_on:
+      api:
+        condition: service_started
+    restart: unless-stopped
+
   osrm:
     profiles: ["routing"]
     image: osrm/osrm-backend:v5.27.1
