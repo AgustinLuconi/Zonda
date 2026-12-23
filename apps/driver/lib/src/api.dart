@@ -13,8 +13,48 @@ class ApiException implements Exception {
 
   bool get isUnauthorized => statusCode == 401;
 
+  /// No llegó al servidor (sin señal, servidor caído): vale la pena reintentar más tarde.
+  bool get isNetwork => statusCode == null;
+
   @override
   String toString() => message;
+}
+
+/// Posición del teléfono para mandarle al servidor.
+class PositionReport {
+  const PositionReport({
+    required this.lat,
+    required this.lon,
+    required this.recordedAt,
+    this.accuracyM,
+    this.heading,
+    this.speedMps,
+  });
+
+  final double lat;
+  final double lon;
+  final DateTime recordedAt;
+  final double? accuracyM;
+  final double? heading;
+  final double? speedMps;
+
+  Map<String, dynamic> toJson() => {
+        'lat': lat,
+        'lon': lon,
+        'recorded_at': recordedAt.toUtc().toIso8601String(),
+        if (accuracyM != null && accuracyM! >= 0) 'accuracy_m': accuracyM,
+        if (heading != null && heading! >= 0 && heading! <= 360) 'heading': heading,
+        if (speedMps != null && speedMps! >= 0) 'speed_mps': speedMps,
+      };
+
+  factory PositionReport.fromJson(Map<String, dynamic> json) => PositionReport(
+        lat: (json['lat'] as num).toDouble(),
+        lon: (json['lon'] as num).toDouble(),
+        recordedAt: DateTime.parse(json['recorded_at'] as String),
+        accuracyM: (json['accuracy_m'] as num?)?.toDouble(),
+        heading: (json['heading'] as num?)?.toDouble(),
+        speedMps: (json['speed_mps'] as num?)?.toDouble(),
+      );
 }
 
 class LoginResult {
@@ -72,14 +112,85 @@ class ZondaApi {
     return AppUser.fromJson(_decode(response) as Map<String, dynamic>);
   }
 
-  Future<DriverDay> myRoute(String token, {String? date}) async {
+  /// La ruta del día tal como la manda el servidor, para guardarla y verla sin señal.
+  Future<Map<String, dynamic>> myRouteJson(String token, {String? date}) async {
     final response = await _send(
       () => _client.get(
         _uri('/api/driver/route', date == null ? null : {'date': date}),
         headers: _auth(token),
       ),
     );
-    return DriverDay.fromJson(_decode(response) as Map<String, dynamic>);
+    return _decode(response) as Map<String, dynamic>;
+  }
+
+  Future<DriverDay> myRoute(String token, {String? date}) async =>
+      DriverDay.fromJson(await myRouteJson(token, date: date));
+
+  /// Marca la parada como entregada. Si se manda de nuevo, la última marca reemplaza a la otra.
+  Future<void> markDelivered(
+    String token,
+    String stopId, {
+    String? receivedBy,
+    List<int>? photo,
+    List<int>? signature,
+    DateTime? completedAt,
+  }) async {
+    final request = http.MultipartRequest(
+      'POST',
+      _uri('/api/driver/stops/${Uri.encodeComponent(stopId)}/delivered'),
+    )..headers.addAll(_auth(token));
+    if (receivedBy != null && receivedBy.trim().isNotEmpty) {
+      request.fields['received_by'] = receivedBy.trim();
+    }
+    if (completedAt != null) {
+      request.fields['completed_at'] = completedAt.toUtc().toIso8601String();
+    }
+    if (photo != null) {
+      request.files.add(http.MultipartFile.fromBytes('photo', photo, filename: 'foto.jpg'));
+    }
+    if (signature != null) {
+      request.files.add(
+        http.MultipartFile.fromBytes('signature', signature, filename: 'firma.png'),
+      );
+    }
+    await _send(() async => http.Response.fromStream(await _client.send(request)));
+  }
+
+  Future<void> markFailed(
+    String token,
+    String stopId,
+    String reason, {
+    DateTime? completedAt,
+  }) async {
+    await _send(
+      () => _client.post(
+        _uri('/api/driver/stops/${Uri.encodeComponent(stopId)}/failed'),
+        headers: {..._auth(token), 'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'reason': reason,
+          if (completedAt != null) 'completed_at': completedAt.toUtc().toIso8601String(),
+        }),
+      ),
+    );
+  }
+
+  Future<void> resetStop(String token, String stopId) async {
+    await _send(
+      () => _client.post(
+        _uri('/api/driver/stops/${Uri.encodeComponent(stopId)}/reset'),
+        headers: _auth(token),
+      ),
+    );
+  }
+
+  Future<void> sendLocation(String token, PositionReport position) async {
+    await _send(
+      () => _client.post(
+        _uri('/api/driver/location'),
+        headers: {..._auth(token), 'Content-Type': 'application/json'},
+        body: jsonEncode(position.toJson()),
+      ),
+    );
   }
 
   Map<String, String> _auth(String token) => {'Authorization': 'Bearer $token'};

@@ -71,6 +71,17 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      # El resto de los archivos de Android los genera Flutter; el manifiesto con los permisos
+      # está en el repo y no se pisa.
+      - name: Armar el APK de prueba
+        run: |
+          flutter create --platforms=android --org com.zonda --project-name zonda_chofer .
+          flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-chofer-apk
+          path: apps/driver/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14
 
   e2e:
     name: Navegador (Playwright)

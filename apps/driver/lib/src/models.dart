@@ -79,6 +79,32 @@ class DriverStop {
 
   bool get isDone => status != StopStatus.pending;
 
+  /// La misma parada con otro resultado: se usa para mostrar al instante una marca hecha sin
+  /// señal, antes de que el servidor la confirme.
+  DriverStop withOutcome({
+    required StopStatus status,
+    String? note,
+    String? receivedBy,
+    bool hasPhoto = false,
+    bool hasSignature = false,
+  }) =>
+      DriverStop(
+        id: id,
+        sequence: sequence,
+        reference: reference,
+        recipientName: recipientName,
+        address: address,
+        location: location,
+        arrival: arrival,
+        timeWindow: timeWindow,
+        weightKg: weightKg,
+        status: status,
+        note: note,
+        receivedBy: receivedBy,
+        hasPhoto: hasPhoto,
+        hasSignature: hasSignature,
+      );
+
   factory DriverStop.fromJson(Map<String, dynamic> json) => DriverStop(
         id: json['id'] as String,
         sequence: json['sequence'] as int,
@@ -125,6 +151,18 @@ class DriverRoute {
   final List<DriverStop> stops;
 
   int get doneCount => stops.where((s) => s.isDone).length;
+
+  DriverRoute withStops(List<DriverStop> newStops) => DriverRoute(
+        planName: planName,
+        vehicleName: vehicleName,
+        depot: depot,
+        depotName: depotName,
+        start: start,
+        end: end,
+        distanceM: distanceM,
+        geometry: geometry,
+        stops: newStops,
+      );
 
   factory DriverRoute.fromJson(Map<String, dynamic> json) => DriverRoute(
         planName: json['plan_name'] as String,

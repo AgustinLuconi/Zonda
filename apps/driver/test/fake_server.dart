@@ -59,13 +59,37 @@ class FakeServer {
 
   bool withRoute;
   int routeStatus;
-  final requests = <http.Request>[];
 
-  late final client = MockClient((request) async {
+  /// Si es false, simula que no hay señal.
+  bool online = true;
+  final requests = <http.BaseRequest>[];
+  final bodies = <String>[];
+
+  /// Marcas que llegaron: "delivered s2", "failed s2 No había nadie", "reset s1".
+  final marks = <String>[];
+  final locations = <Map<String, dynamic>>[];
+
+  /// Paradas que el servidor rechaza (por ejemplo, de un plan cancelado).
+  final rejectStops = <String>{};
+
+  late final client = MockClient.streaming((request, bodyStream) async {
+    if (!online) throw http.ClientException('sin señal');
+    final bytes = await bodyStream.toBytes();
     requests.add(request);
+    final response = await _handle(request, bytes);
+    return http.StreamedResponse(
+      Stream.value(response.bodyBytes),
+      response.statusCode,
+      headers: response.headers,
+    );
+  });
+
+  Future<http.Response> _handle(http.BaseRequest request, List<int> bytes) async {
+    final body = utf8.decode(bytes, allowMalformed: true);
+    bodies.add(body);
     final path = request.url.path;
     if (path == '/api/auth/login') {
-      final form = Uri.splitQueryString(request.body);
+      final form = Uri.splitQueryString(body);
       if (form['password'] != 'secreta') {
         return _json({'detail': 'Email o contraseña incorrectos'}, 401);
       }
@@ -84,8 +108,36 @@ class FakeServer {
       if (routeStatus != 200) return _json({'detail': 'Falla'}, routeStatus);
       return _json(dayJson(withRoute: withRoute));
     }
+    final stopAction = RegExp(r'^/api/driver/stops/([^/]+)/(delivered|failed|reset)$')
+        .firstMatch(path);
+    if (stopAction != null && request.method == 'POST') {
+      final id = stopAction.group(1)!;
+      final kind = stopAction.group(2)!;
+      if (rejectStops.contains(id)) {
+        return _json({'detail': 'No existe esa parada en tu ruta'}, 404);
+      }
+      if (kind == 'failed') {
+        final data = jsonDecode(body) as Map<String, dynamic>;
+        marks.add('failed $id ${data['reason']}');
+      } else if (kind == 'delivered') {
+        final hasPhoto = body.contains('name="photo"');
+        final hasSignature = body.contains('name="signature"');
+        final hasTime = body.contains('name="completed_at"');
+        marks.add(
+          'delivered $id${hasPhoto ? ' foto' : ''}${hasSignature ? ' firma' : ''}'
+          '${hasTime ? ' hora' : ''}',
+        );
+      } else {
+        marks.add('reset $id');
+      }
+      return _json(stopJson(id, 1, status: kind == 'reset' ? 'pending' : kind));
+    }
+    if (path == '/api/driver/location' && request.method == 'POST') {
+      locations.add(jsonDecode(body) as Map<String, dynamic>);
+      return http.Response('', 204);
+    }
     return _json({'detail': 'No existe'}, 404);
-  });
+  }
 
   static http.Response _json(Object body, [int status = 200]) => http.Response.bytes(
         utf8.encode(jsonEncode(body)),

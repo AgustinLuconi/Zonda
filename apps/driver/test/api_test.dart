@@ -17,7 +17,7 @@ void main() {
     final result = await api.login(' chofer@zonda.test ', 'secreta');
     expect(result.token, 'tok');
     expect(result.user.fullName, 'Juan Pérez');
-    final form = Uri.splitQueryString(server.requests.single.body);
+    final form = Uri.splitQueryString(server.bodies.single);
     expect(form['username'], 'chofer@zonda.test');
   });
 

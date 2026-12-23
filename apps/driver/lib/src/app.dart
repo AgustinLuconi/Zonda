@@ -2,12 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import 'screens/login_screen.dart';
 import 'screens/route_screen.dart';
+import 'services.dart';
 import 'session.dart';
 
 class ZondaDriverApp extends StatefulWidget {
-  const ZondaDriverApp({super.key, required this.session});
+  const ZondaDriverApp({super.key, required this.session, required this.services});
 
   final AppSession session;
+  final DriverServices services;
 
   @override
   State<ZondaDriverApp> createState() => _ZondaDriverAppState();
@@ -35,7 +37,7 @@ class _ZondaDriverAppState extends State<ZondaDriverApp> {
           SessionStatus.loading =>
             const Scaffold(body: Center(child: CircularProgressIndicator())),
           SessionStatus.signedOut => LoginScreen(session: widget.session),
-          SessionStatus.signedIn => RouteScreen(session: widget.session),
+          SessionStatus.signedIn => RouteScreen(session: widget.session, services: widget.services),
         },
       ),
     );
