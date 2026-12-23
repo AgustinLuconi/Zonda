@@ -180,6 +180,9 @@ jobs:
             # El mapa de OSRM se prueba aparte; acá se usa el ruteo aproximado.
             echo "ZONDA_MATRIX_PROVIDER=haversine"
             echo "ZONDA_OPTIMIZER=greedy"
+            # Puertos propios, por si el runner ya usa el 80 o el 443.
+            echo "ZONDA_HTTP_PORT=8080"
+            echo "ZONDA_HTTPS_PORT=8443"
           } > .env.prod
       - name: Revisar la configuración
         run: docker compose -f docker-compose.prod.yml --env-file .env.prod config --quiet
@@ -189,18 +192,18 @@ jobs:
         run: |
           set -eu
           dc() { docker compose -f docker-compose.prod.yml --env-file .env.prod "$@"; }
-          for i in $(seq 1 30); do curl -skf https://localhost/health >/dev/null && break; sleep 2; done
+          for i in $(seq 1 30); do curl -skf https://localhost:8443/health >/dev/null && break; sleep 2; done
 
           echo "HTTPS y API"
-          curl -skf https://localhost/health | grep -q '"status":"ok"'
+          curl -skf https://localhost:8443/health | grep -q '"status":"ok"'
           echo "Panel web y rutas del panel"
-          curl -skf https://localhost/ | grep -q 'id="root"'
-          curl -skf https://localhost/planes | grep -q 'id="root"'
+          curl -skf https://localhost:8443/ | grep -q 'id="root"'
+          curl -skf https://localhost:8443/planes | grep -q 'id="root"'
           echo "HTTP pasa a HTTPS"
-          code="$(curl -s -o /dev/null -w '%{http_code}' http://localhost/)"
+          code="$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/)"
           test "$code" = "308" || test "$code" = "301"
           echo "Encabezados de seguridad"
-          curl -skI https://localhost/ | grep -qi '^strict-transport-security'
+          curl -skI https://localhost:8443/ | grep -qi '^strict-transport-security'
           echo "Sin documentación de la API en producción"
           test "$(dc exec -T api python -c "import urllib.request,urllib.error
           try: urllib.request.urlopen('http://localhost:8000/docs'); print(200)
@@ -212,14 +215,14 @@ jobs:
           admin_password="$(openssl rand -hex 16)"
           echo "::add-mask::$admin_password"
           dc exec -T -e ZONDA_ADMIN_PASSWORD="$admin_password" api zonda create-admin --email admin@zonda.test --name "Admin"
-          curl -skf -X POST https://localhost/api/auth/login \
+          curl -skf -X POST https://localhost:8443/api/auth/login \
             -d username=admin@zonda.test --data-urlencode "password=$admin_password" | grep -q access_token
 
           echo "Límite de intentos"
           for i in 1 2 3 4 5; do
-            test "$(curl -sk -o /dev/null -w '%{http_code}' -X POST https://localhost/api/auth/login -d username=otro@zonda.test -d password=mal)" = "401"
+            test "$(curl -sk -o /dev/null -w '%{http_code}' -X POST https://localhost:8443/api/auth/login -d username=otro@zonda.test -d password=mal)" = "401"
           done
-          test "$(curl -sk -o /dev/null -w '%{http_code}' -X POST https://localhost/api/auth/login -d username=otro@zonda.test -d password=mal)" = "429"
+          test "$(curl -sk -o /dev/null -w '%{http_code}' -X POST https://localhost:8443/api/auth/login -d username=otro@zonda.test -d password=mal)" = "429"
 
           echo "Copia de seguridad"
           dc exec -T backup /bin/sh /backup.sh ahora

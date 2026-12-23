@@ -69,9 +69,9 @@ services:
     environment:
       ZONDA_DOMAIN: ${ZONDA_DOMAIN:?Falta ZONDA_DOMAIN}
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
+      - "${ZONDA_HTTP_PORT:-80}:80"
+      - "${ZONDA_HTTPS_PORT:-443}:443"
+      - "${ZONDA_HTTPS_PORT:-443}:443/udp"
     volumes:
       - caddy-data:/data
       - caddy-config:/config
