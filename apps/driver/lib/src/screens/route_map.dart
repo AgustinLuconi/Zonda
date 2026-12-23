@@ -75,8 +75,15 @@ class RouteMapView extends StatelessWidget {
               ),
           ],
         ),
-        const RichAttributionWidget(
-          attributions: [TextSourceAttribution('OpenStreetMap contributors')],
+        const Align(
+          alignment: Alignment.bottomRight,
+          child: ColoredBox(
+            color: Color(0xCCFFFFFF),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Text('© OpenStreetMap', style: TextStyle(fontSize: 10)),
+            ),
+          ),
         ),
       ],
     );
