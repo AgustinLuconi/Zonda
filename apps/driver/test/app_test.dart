@@ -189,10 +189,10 @@ void main() {
     await tester.tap(find.byTooltip('Salir'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Salir igual'));
+    // La salida sigue después de que termina de cerrarse el cuadro: se le da un cuadro más.
     await tester.pumpAndSettle();
-    printOnFailure(
-      tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).join(' | '),
-    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
     expect(find.text('Entrar'), findsOneWidget);
     expect(local.queue, isEmpty);
   });
