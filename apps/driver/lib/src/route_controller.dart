@@ -49,31 +49,8 @@ class RouteController extends ChangeNotifier {
   /// La ruta con las marcas que todavía no llegaron al servidor ya aplicadas.
   DriverDay? get day {
     final day = _serverDay;
-    final route = day?.route;
-    if (day == null || route == null) return day;
-    final marks = {
-      for (final a in outbox.pending.where((a) => a.kind != PendingKind.location)) a.stopId: a,
-    };
-    if (marks.isEmpty) return day;
-    final stops = route.stops.map((stop) {
-      final mark = marks[stop.id];
-      if (mark == null) return stop;
-      return switch (mark.kind) {
-        PendingKind.delivered => stop.withOutcome(
-            status: StopStatus.delivered,
-            receivedBy: mark.receivedBy,
-            hasPhoto: mark.photoFile != null,
-            hasSignature: mark.signatureFile != null,
-          ),
-        PendingKind.failed => stop.withOutcome(status: StopStatus.failed, note: mark.reason),
-        _ => stop.withOutcome(status: StopStatus.pending),
-      };
-    }).toList();
-    return DriverDay(
-      serviceDate: day.serviceDate,
-      vehicleName: day.vehicleName,
-      route: route.withStops(stops),
-    );
+    if (day == null) return null;
+    return applyMarks(day, outbox.pending);
   }
 
   bool isPending(String stopId) => outbox.pending.any((a) => a.stopId == stopId);
@@ -138,6 +115,11 @@ class RouteController extends ChangeNotifier {
     if (token == null) return false;
     try {
       final result = await outbox.flush(session.api, token);
+      // Lo que el servidor aceptó queda en la ruta hasta la próxima vez que se baje.
+      final day = _serverDay;
+      if (day != null && result.delivered.isNotEmpty) {
+        _serverDay = applyMarks(day, result.delivered);
+      }
       notices.addAll(result.rejected);
       offline = result.offline;
       if (result.sent > 0 && !result.offline && result.rejected.isEmpty) error = null;
@@ -235,4 +217,34 @@ class RouteController extends ChangeNotifier {
     _positions?.cancel();
     super.dispose();
   }
+}
+
+/// Aplica marcas de paradas a la ruta, en orden: la última de cada parada es la que vale.
+DriverDay applyMarks(DriverDay day, Iterable<PendingAction> actions) {
+  final route = day.route;
+  if (route == null) return day;
+  final marks = <String, PendingAction>{
+    for (final a in actions)
+      if (a.kind != PendingKind.location && a.stopId != null) a.stopId!: a,
+  };
+  if (marks.isEmpty) return day;
+  final stops = route.stops.map((stop) {
+    final mark = marks[stop.id];
+    if (mark == null) return stop;
+    return switch (mark.kind) {
+      PendingKind.delivered => stop.withOutcome(
+          status: StopStatus.delivered,
+          receivedBy: mark.receivedBy,
+          hasPhoto: mark.photoFile != null,
+          hasSignature: mark.signatureFile != null,
+        ),
+      PendingKind.failed => stop.withOutcome(status: StopStatus.failed, note: mark.reason),
+      _ => stop.withOutcome(status: StopStatus.pending),
+    };
+  }).toList();
+  return DriverDay(
+    serviceDate: day.serviceDate,
+    vehicleName: day.vehicleName,
+    route: route.withStops(stops),
+  );
 }

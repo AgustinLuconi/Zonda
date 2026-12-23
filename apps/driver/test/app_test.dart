@@ -190,6 +190,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Salir igual'));
     await tester.pumpAndSettle();
+    printOnFailure(
+      tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).join(' | '),
+    );
     expect(find.text('Entrar'), findsOneWidget);
     expect(local.queue, isEmpty);
   });

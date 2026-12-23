@@ -186,9 +186,17 @@ class MemoryLocalStore implements LocalStore {
 
 /// Resultado de un intento de mandar la cola.
 class FlushResult {
-  const FlushResult({required this.sent, required this.rejected, required this.offline});
+  const FlushResult({
+    required this.sent,
+    required this.rejected,
+    required this.offline,
+    this.delivered = const [],
+  });
 
   final int sent;
+
+  /// Marcas de paradas que el servidor aceptó, en orden.
+  final List<PendingAction> delivered;
 
   /// Marcas que el servidor no aceptó (por ejemplo, el plan se canceló): no se reintentan.
   final List<String> rejected;
@@ -281,16 +289,23 @@ class Outbox {
     _flushing = true;
     var sent = 0;
     final rejected = <String>[];
+    final accepted = <PendingAction>[];
     try {
       while (_queue.isNotEmpty) {
         final action = _queue.first;
         try {
           await _send(api, token, action);
           sent++;
+          if (action.kind != PendingKind.location) accepted.add(action);
           await _drop(action);
         } on ApiException catch (e) {
           if (e.isNetwork) {
-            return FlushResult(sent: sent, rejected: rejected, offline: true);
+            return FlushResult(
+              sent: sent,
+              rejected: rejected,
+              offline: true,
+              delivered: accepted,
+            );
           }
           if (e.isUnauthorized) rethrow;
           if (action.kind != PendingKind.location) {
@@ -301,7 +316,12 @@ class Outbox {
           await store.saveQueue(_queue);
         }
       }
-      return FlushResult(sent: sent, rejected: rejected, offline: false);
+      return FlushResult(
+        sent: sent,
+        rejected: rejected,
+        offline: false,
+        delivered: accepted,
+      );
     } finally {
       _flushing = false;
     }
