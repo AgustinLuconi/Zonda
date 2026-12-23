@@ -49,6 +49,13 @@ Para usar calles reales y el optimizador VROOM, seguí [infra/osrm/README.md](in
 Con OSRM activo, el mapa dibuja cada ruta por las calles; sin OSRM une las paradas en línea recta.
 Con la demo de 24 envíos, VROOM recorre unos 81 km contra 114 km del optimizador simple.
 
+## Producción
+
+[docs/produccion.md](docs/produccion.md) explica cómo instalarlo en un servidor con
+`docker-compose.prod.yml`: panel y API detrás de Caddy con HTTPS automático, claves propias, la
+base cerrada a internet, OSRM y VROOM con el mapa de Mendoza, y copias de seguridad diarias de la
+base y de las fotos. `docker-compose.yml` queda para desarrollo.
+
 ## API
 
 | Método | Ruta | Qué hace |
@@ -166,7 +173,7 @@ contacto con el cliente y publicar en las tiendas.
 | --- | --- |
 | Administrador | Todo: usuarios, depósitos, vehículos, envíos y planificación |
 | Despachante | Ver la flota, cargar envíos y planificar rutas |
-| Chofer | Por ahora solo ingresar; su vista con las paradas del día es el próximo paso |
+| Chofer | Ve su ruta confirmada del día, marca cada parada y manda su ubicación (en la web o en la app) |
 
 El login usa JWT con contraseñas guardadas con Argon2. El rol se lee de la base en cada pedido,
 así que si un administrador desactiva a alguien o le cambia el rol, vale al instante.

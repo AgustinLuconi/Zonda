@@ -52,4 +52,10 @@ def test_production_requires_a_real_secret() -> None:
         Settings(environment="production")
     with pytest.raises(ValidationError):
         Settings(environment="production", jwt_secret=SecretStr("corta"))
-    assert Settings(environment="production", jwt_secret=SecretStr("z" * 40))
+    prod_db = "postgresql+psycopg://zonda:una-clave-larga@db:5432/zonda"
+    assert Settings(environment="production", jwt_secret=SecretStr("z" * 40), database_url=prod_db)
+
+
+def test_production_rejects_the_development_database_password() -> None:
+    with pytest.raises(ValidationError, match="clave de desarrollo"):
+        Settings(environment="production", jwt_secret=SecretStr("z" * 40))
